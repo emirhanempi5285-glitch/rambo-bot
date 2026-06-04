@@ -2,9 +2,12 @@ name: Deploy
 
 on:
   workflow_run:
-    workflows: [Build]
-    types: [completed]
-    branches: [main]
+    workflows:
+      - Build
+    types:
+      - completed
+    branches:
+      - main
   workflow_dispatch:
 
 env:
@@ -12,7 +15,11 @@ env:
 
 jobs:
   deploy:
-    if: ${{ forgejo.event_name == 'workflow_dispatch' || forgejo.event.workflow_run.conclusion == 'success' }}
+    if: >-
+      ${{
+        forgejo.event_name == 'workflow_dispatch' ||
+        forgejo.event.workflow_run.conclusion == 'success'
+      }}
     runs-on: codeberg-small-lazy
     container:
       image: google/cloud-sdk:slim
@@ -20,14 +27,6 @@ jobs:
       - name: Authenticate to GCP
         env:
           GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
-        run: |
-          key_file="$(mktemp)"
-          printf '%s' "$GCP_SA_KEY" > "$key_file"
-          gcloud auth activate-service-account --key-file="$key_file"
-          rm -f "$key_file"
-
+        run: key_file="$(mktemp)" && printf '%s' "$GCP_SA_KEY" > "$key_file" && gcloud auth activate-service-account --key-file="$key_file" && rm -f "$key_file"
       - name: Deploy to VM
-        run: |
-          gcloud compute ssh "${{ vars.GCE_INSTANCE }}" \
-            --zone "${{ vars.GCE_ZONE }}" \
-            --command "command -v docker >/dev/null || curl -fsSL https://get.docker.com | sh; docker pull $IMAGE && docker stop rambo-bot 2>/dev/null; docker rm rambo-bot 2>/dev/null; docker run -d --restart unless-stopped --name rambo-bot $IMAGE"
+        run: gcloud compute ssh "${{ vars.GCE_INSTANCE }}" --zone "${{ vars.GCE_ZONE }}" --command "command -v docker >/dev/null || curl -fsSL https://get.docker.com | sh; docker pull $IMAGE && docker stop rambo-bot 2>/dev/null || true; docker rm rambo-bot 2>/dev/null || true; docker run -d --restart unless-stopped --name rambo-bot $IMAGE"

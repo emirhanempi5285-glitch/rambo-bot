@@ -2,12 +2,14 @@ name: Build
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
   workflow_dispatch:
 
 env:
-  REGISTRY: codeberg.org
   IMAGE: codeberg.org/khoan/rambo-bot:latest
+  REGISTRY: codeberg.org
+  REGISTRY_USER: khoan
 
 jobs:
   test:
@@ -16,9 +18,7 @@ jobs:
       image: node:22-alpine
     steps:
       - uses: actions/checkout@v4
-
       - run: npm ci
-
       - run: npm test
 
   build:
@@ -26,33 +26,15 @@ jobs:
     runs-on: codeberg-small-lazy
     steps:
       - uses: actions/checkout@v4
-
       - name: Install Buildah
-        run: |
-          apt-get update
-          apt-get install -y buildah
-
-      - name: Log in to Codeberg registry
-        env:
-          REGISTRY_USER: ${{ secrets.REGISTRY_USER }}
-          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
-        run: printf '%s' "$REGISTRY_TOKEN" | buildah login "$REGISTRY" -u "$REGISTRY_USER" --password-stdin
-
+        run: apt-get update && apt-get install -y buildah
       - name: Build image
         env:
-          STORAGE_DRIVER: vfs
           BUILDAH_ISOLATION: chroot
-        run: |
-          buildah --storage-driver="$STORAGE_DRIVER" \
-            bud --isolation="$BUILDAH_ISOLATION" \
-            -t "$IMAGE" .
-
+          STORAGE_DRIVER: vfs
+        run: buildah --storage-driver="$STORAGE_DRIVER" bud --isolation="$BUILDAH_ISOLATION" -t "$IMAGE" .
       - name: Push image
         env:
-          STORAGE_DRIVER: vfs
-          REGISTRY_USER: ${{ secrets.REGISTRY_USER }}
           REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
-        run: |
-          buildah --storage-driver="$STORAGE_DRIVER" \
-            push --creds "$REGISTRY_USER:$REGISTRY_TOKEN" \
-            "$IMAGE" "docker://$IMAGE"
+          STORAGE_DRIVER: vfs
+        run: printf '%s' "$REGISTRY_TOKEN" | buildah login "$REGISTRY" --username "$REGISTRY_USER" --password-stdin && buildah --storage-driver="$STORAGE_DRIVER" push "$IMAGE"

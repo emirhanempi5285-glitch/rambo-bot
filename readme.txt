@@ -47,12 +47,10 @@ Trigger manually:
 Codeberg container registry setup:
   1. Create a Codeberg access token in Settings > Applications.
   2. Store the token in the repo's Actions secrets as REGISTRY_TOKEN.
-  3. Store your Codeberg username in the repo's Actions secrets as REGISTRY_USER.
-  4. For local pushes, log in with:
-     echo "<REGISTRY_TOKEN>" | docker login codeberg.org -u "<REGISTRY_USER>" --password-stdin
+  3. For local pushes, log in with:
+     echo "<REGISTRY_TOKEN>" | docker login codeberg.org -u "khoan" --password-stdin
 
 Required repo secrets (Settings > Actions > Secrets):
-  REGISTRY_USER        — Codeberg username for package registry pushes
   REGISTRY_TOKEN       — Codeberg access token for package registry pushes
   GCP_SA_KEY          — GCP service account JSON key
 
