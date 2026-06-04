@@ -27,11 +27,27 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Install Buildah
+        run: |
+          apt-get update
+          apt-get install -y buildah
+
       - name: Log in to Codeberg registry
-        run: echo "${{ secrets.REGISTRY_TOKEN }}" | docker login "$REGISTRY" -u "${{ secrets.REGISTRY_USER }}" --password-stdin
+        env:
+          REGISTRY_USER: ${{ secrets.REGISTRY_USER }}
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+        run: printf '%s' "$REGISTRY_TOKEN" | buildah login "$REGISTRY" -u "$REGISTRY_USER" --password-stdin
 
       - name: Build image
-        run: docker build -t "$IMAGE" .
+        env:
+          STORAGE_DRIVER: vfs
+          BUILDAH_ISOLATION: chroot
+        run: |
+          buildah --storage-driver="$STORAGE_DRIVER" \
+            bud --isolation="$BUILDAH_ISOLATION" \
+            -t "$IMAGE" .
 
       - name: Push image
-        run: docker push "$IMAGE"
+        env:
+          STORAGE_DRIVER: vfs
+        run: buildah --storage-driver="$STORAGE_DRIVER" push "$IMAGE"
