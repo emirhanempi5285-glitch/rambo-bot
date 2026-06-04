@@ -29,43 +29,50 @@ Docker (local)
 -----
 
 npm run docker:build          # build image
-npm run docker:push           # push to ghcr.io
+npm run docker:push           # push to codeberg.org
 npm run docker:deploy         # build + push
 
-CI/CD (GitHub Actions)
+CI/CD (Forgejo Actions on Codeberg)
 -----
 
-Two workflows in .github/workflows/:
-  build.yml  — builds and pushes Docker image to ghcr.io
+Two workflows in .forgejo/workflows/:
+  build.yml  — builds and pushes Docker image to codeberg.org
                triggers on push to main, or manually
   deploy.yml — SSHs into the GCP VM, pulls latest image, restarts container
                triggers after a successful build, or manually
 
 Trigger manually:
-  gh workflow run build
-  gh workflow run deploy
+  Open the repository in Codeberg, go to Actions, select the workflow, and run it.
 
-Required repo secret (Settings > Secrets and variables > Actions > Secrets):
+Codeberg container registry setup:
+  1. Create a Codeberg access token in Settings > Applications.
+  2. Store the token in the repo's Actions secrets as REGISTRY_TOKEN.
+  3. Store your Codeberg username in the repo's Actions secrets as REGISTRY_USER.
+  4. For local pushes, log in with:
+     echo "<REGISTRY_TOKEN>" | docker login codeberg.org -u "<REGISTRY_USER>" --password-stdin
+
+Required repo secrets (Settings > Actions > Secrets):
+  REGISTRY_USER        — Codeberg username for package registry pushes
+  REGISTRY_TOKEN       — Codeberg access token for package registry pushes
   GCP_SA_KEY          — GCP service account JSON key
 
-Required repo variables (Settings > Secrets and variables > Actions > Variables):
+Required repo variables (Settings > Actions > Variables):
   GCE_INSTANCE        — GCP VM instance name
   GCE_ZONE            — GCP VM zone (e.g. us-central1-a)
 
 Service account setup:
-  gcloud iam service-accounts create github-deploy \
-    --display-name="GitHub Actions Deploy"
+  gcloud iam service-accounts create codeberg-deploy \
+    --display-name="Codeberg Actions Deploy"
   gcloud projects add-iam-policy-binding <PROJECT_ID> \
-    --member="serviceAccount:github-deploy@<PROJECT_ID>.iam.gserviceaccount.com" \
+    --member="serviceAccount:codeberg-deploy@<PROJECT_ID>.iam.gserviceaccount.com" \
     --role="roles/compute.instanceAdmin.v1"
   gcloud projects add-iam-policy-binding <PROJECT_ID> \
-    --member="serviceAccount:github-deploy@<PROJECT_ID>.iam.gserviceaccount.com" \
+    --member="serviceAccount:codeberg-deploy@<PROJECT_ID>.iam.gserviceaccount.com" \
     --role="roles/iam.serviceAccountUser"
   gcloud iam service-accounts keys create gcp-sa-key.json \
-    --iam-account=github-deploy@<PROJECT_ID>.iam.gserviceaccount.com
-  gh secret set GCP_SA_KEY < gcp-sa-key.json
-  gh variable set GCE_INSTANCE --body "<INSTANCE>"
-  gh variable set GCE_ZONE --body "<ZONE>"
+    --iam-account=codeberg-deploy@<PROJECT_ID>.iam.gserviceaccount.com
+  Add gcp-sa-key.json contents to the repo's Actions secrets as GCP_SA_KEY.
+  Add GCE_INSTANCE and GCE_ZONE in the repo's Actions variables.
   rm gcp-sa-key.json
 
 GCP VM setup (one-time)
