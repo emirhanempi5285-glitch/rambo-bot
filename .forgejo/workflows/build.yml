@@ -50,4 +50,9 @@ jobs:
       - name: Push image
         env:
           STORAGE_DRIVER: vfs
-        run: buildah --storage-driver="$STORAGE_DRIVER" push "$IMAGE"
+          REGISTRY_USER: ${{ secrets.REGISTRY_USER }}
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+        run: |
+          buildah --storage-driver="$STORAGE_DRIVER" \
+            push --creds "$REGISTRY_USER:$REGISTRY_TOKEN" \
+            "$IMAGE" "docker://$IMAGE"
