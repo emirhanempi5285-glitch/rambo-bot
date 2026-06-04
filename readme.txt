@@ -35,11 +35,10 @@ npm run docker:deploy         # build + push
 CI/CD (Forgejo Actions on Codeberg)
 -----
 
-Two workflows in .forgejo/workflows/:
-  build.yml  — builds and pushes Docker image to codeberg.org
+One workflow in .forgejo/workflows/:
+  deploy.yml — tests, builds and pushes Docker image to codeberg.org,
+               then SSHs into the GCP VM and restarts the container
                triggers on push to main, or manually
-  deploy.yml — SSHs into the GCP VM, pulls latest image, restarts container
-               triggers after a successful build, or manually
 
 Trigger manually:
   Open the repository in Codeberg, go to Actions, select the workflow, and run it.
@@ -55,6 +54,7 @@ Required repo secrets (Settings > Actions > Secrets):
   GCP_SA_KEY          — GCP service account JSON key
 
 Required repo variables (Settings > Actions > Variables):
+  GCP_PROJECT         — GCP project ID
   GCE_INSTANCE        — GCP VM instance name
   GCE_ZONE            — GCP VM zone (e.g. us-central1-a)
 
@@ -70,7 +70,7 @@ Service account setup:
   gcloud iam service-accounts keys create gcp-sa-key.json \
     --iam-account=codeberg-deploy@<PROJECT_ID>.iam.gserviceaccount.com
   Add gcp-sa-key.json contents to the repo's Actions secrets as GCP_SA_KEY.
-  Add GCE_INSTANCE and GCE_ZONE in the repo's Actions variables.
+  Add GCP_PROJECT, GCE_INSTANCE and GCE_ZONE in the repo's Actions variables.
   rm gcp-sa-key.json
 
 GCP VM setup (one-time)

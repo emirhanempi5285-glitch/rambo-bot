@@ -1,25 +1,46 @@
 name: Deploy
 
 on:
-  workflow_run:
-    workflows:
-      - Build
-    types:
-      - completed
+  push:
     branches:
       - main
   workflow_dispatch:
 
 env:
   IMAGE: codeberg.org/khoan/rambo-bot:latest
+  REGISTRY: codeberg.org
+  REGISTRY_USER: khoan
 
 jobs:
+  test:
+    runs-on: codeberg-small-lazy
+    container:
+      image: node:22-alpine
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci
+      - run: npm test
+
+  build:
+    needs: test
+    runs-on: codeberg-small-lazy
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Buildah
+        run: apt-get update && apt-get install -y buildah
+      - name: Build image
+        env:
+          BUILDAH_ISOLATION: chroot
+          STORAGE_DRIVER: vfs
+        run: buildah --storage-driver="$STORAGE_DRIVER" bud --isolation="$BUILDAH_ISOLATION" -t "$IMAGE" .
+      - name: Push image
+        env:
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+          STORAGE_DRIVER: vfs
+        run: printf '%s' "$REGISTRY_TOKEN" | buildah login "$REGISTRY" --username "$REGISTRY_USER" --password-stdin && buildah --storage-driver="$STORAGE_DRIVER" push "$IMAGE"
+
   deploy:
-    if: >-
-      ${{
-        forgejo.event_name == 'workflow_dispatch' ||
-        forgejo.event.workflow_run.conclusion == 'success'
-      }}
+    needs: build
     runs-on: codeberg-small-lazy
     container:
       image: google/cloud-sdk:slim
@@ -29,4 +50,6 @@ jobs:
           GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
         run: key_file="$(mktemp)" && printf '%s' "$GCP_SA_KEY" > "$key_file" && gcloud auth activate-service-account --key-file="$key_file" && rm -f "$key_file"
       - name: Deploy to VM
-        run: gcloud compute ssh "${{ vars.GCE_INSTANCE }}" --zone "${{ vars.GCE_ZONE }}" --command "command -v docker >/dev/null || curl -fsSL https://get.docker.com | sh; docker pull $IMAGE && docker stop rambo-bot 2>/dev/null || true; docker rm rambo-bot 2>/dev/null || true; docker run -d --restart unless-stopped --name rambo-bot $IMAGE"
+        env:
+          GCP_PROJECT: ${{ vars.GCP_PROJECT }}
+        run: gcloud compute ssh "${{ vars.GCE_INSTANCE }}" --project "$GCP_PROJECT" --zone "${{ vars.GCE_ZONE }}" --command "command -v docker >/dev/null || curl -fsSL https://get.docker.com | sh; docker pull $IMAGE && docker stop rambo-bot 2>/dev/null || true; docker rm rambo-bot 2>/dev/null || true; docker run -d --restart unless-stopped --name rambo-bot $IMAGE"
