@@ -11,7 +11,7 @@ env:
 
 jobs:
   test:
-    runs-on: docker
+    runs-on: codeberg-small-lazy
     container:
       image: node:22-alpine
     steps:
@@ -23,7 +23,7 @@ jobs:
 
   build:
     needs: test
-    runs-on: docker
+    runs-on: codeberg-small-lazy
     steps:
       - uses: actions/checkout@v4
 

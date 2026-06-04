@@ -13,7 +13,7 @@ env:
 jobs:
   deploy:
     if: ${{ forgejo.event_name == 'workflow_dispatch' || forgejo.event.workflow_run.conclusion == 'success' }}
-    runs-on: docker
+    runs-on: codeberg-small-lazy
     container:
       image: google/cloud-sdk:slim
     steps:
