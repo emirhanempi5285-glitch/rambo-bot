@@ -35,13 +35,14 @@ npm run docker:deploy         # build + push
 CI/CD (Forgejo Actions on Codeberg)
 -----
 
-One workflow in .forgejo/workflows/:
-  deploy.yml — tests, builds and pushes Docker image to codeberg.org,
-               then SSHs into the GCP VM and restarts the container
-               triggers on push to main, or manually
+Two workflows in .forgejo/workflows/:
+  build.yaml  — tests, builds and pushes Docker image to codeberg.org
+                triggers on push to main, or manually
+  deploy.yaml — SSHs into the GCP VM and restarts the container
+                triggers after Build succeeds on main, or manually
 
 Trigger manually:
-  Open the repository in Codeberg, go to Actions, select the workflow, and run it.
+  Open the repository in Codeberg, go to Actions, select a workflow, and run it.
 
 Codeberg container registry setup:
   1. Create a Codeberg access token in Settings > Applications.
@@ -76,31 +77,32 @@ Service account setup:
   Add GCP_PROJECT, GCE_INSTANCE and GCE_ZONE in the repo's Actions variables.
   rm gcp-sa-key.json
 
-  roles/compute.osAdminLogin is required when OS Login is enabled (common on
-  newer GCP projects). Without it, gcloud compute ssh adds keys to project
-  metadata but the VM rejects them with "Permission denied (publickey)".
+  roles/compute.osAdminLogin is required: deploy uses OS Login (not metadata SSH
+  keys) and connects as the service account's POSIX user with sudo for Docker.
+
+  Enable OS Login on the project if not already on:
+  gcloud compute project-info add-metadata --project <PROJECT_ID> \
+    --metadata enable-oslogin=TRUE
 
 Troubleshooting deploy SSH errors
 -----
 
 "Permission denied (publickey)" during the deploy step:
 
-1. Check whether OS Login is enabled:
+1. Confirm OS Login is enabled:
    gcloud compute project-info describe --project <PROJECT_ID> \
      --format="value(commonInstanceMetadata.items.enable-oslogin)"
+   If empty or FALSE, enable it (see service account setup above).
 
-2. If the output is TRUE, grant the deploy service account OS Login admin:
-   gcloud projects add-iam-policy-binding <PROJECT_ID> \
-     --member="serviceAccount:codeberg-deploy@<PROJECT_ID>.iam.gserviceaccount.com" \
-     --role="roles/compute.osAdminLogin"
+2. Confirm the deploy service account has OS Login admin:
+   gcloud projects get-iam-policy <PROJECT_ID> \
+     --flatten="bindings[].members" \
+     --filter="bindings.members:codeberg-deploy@<PROJECT_ID>.iam.gserviceaccount.com" \
+     --format="table(bindings.role)"
+   Must include roles/compute.osAdminLogin.
 
-3. Re-run the workflow.
-
-If OS Login is FALSE and SSH still fails, check the instance is not blocking
-project-wide keys:
-  gcloud compute instances describe <INSTANCE> --zone <ZONE> \
-    --format="value(metadata.items.block-project-ssh-keys)"
-If TRUE, either set it to FALSE or add an instance-level SSH key instead.
+3. Re-run the workflow. Deploy now publishes a short-lived key via OS Login and
+   SSHs as the service account user (not root).
 
 GCP VM setup (one-time)
 -----
