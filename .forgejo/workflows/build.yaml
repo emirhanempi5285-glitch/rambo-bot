@@ -21,6 +21,7 @@ jobs:
 
       - run: npm ci
       - run: npm test
+      - run: apk add --no-cache curl
 
       - name: Publish release
         env:
