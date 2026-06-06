@@ -58,6 +58,11 @@ GCP deploy service account:
 
   Add gcp-sa-key.json to GCP_SA_KEY secret, then delete the file.
 
+  OS Login SSH also requires serviceAccountUser on the VM's service account:
+  gcloud iam service-accounts add-iam-policy-binding <VM_SA_EMAIL> \
+    --member="serviceAccount:codeberg-deploy@<PROJECT_ID>.iam.gserviceaccount.com" \
+    --role="roles/iam.serviceAccountUser"
+
 Codeberg releases:
   - Create CODEBERG_TOKEN in Codeberg Settings > Applications
   - Push to main once so Build publishes the latest release

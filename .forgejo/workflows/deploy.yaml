@@ -42,19 +42,25 @@ jobs:
           ssh_key="$(mktemp -u)"
           trap 'gcloud compute os-login ssh-keys remove --key-file="${ssh_key}.pub" 2>/dev/null || true; rm -f "$ssh_key" "${ssh_key}.pub"' EXIT
 
-          ssh-keygen -t ed25519 -N "" -f "$ssh_key" -q
-          gcloud compute os-login ssh-keys add --key-file="${ssh_key}.pub" --ttl=10m
+          gcloud config set project "$GCP_PROJECT"
+
+          ssh-keygen -t ed25519 -N "" -f "$ssh_key" -q -C deploy
+          gcloud compute os-login ssh-keys add --key-file="${ssh_key}.pub" --ttl=10m --quiet
 
           username="$(gcloud compute os-login describe-profile \
             --format='value(posixAccounts[0].username)')"
+          [ -n "$username" ]
 
           external_ip="$(gcloud compute instances describe "$GCE_INSTANCE" \
-            --project "$GCP_PROJECT" --zone "$GCE_ZONE" \
+            --zone "$GCE_ZONE" \
             --format='get(networkInterfaces[0].accessConfigs[0].natIP)')"
 
           deploy_cmd="curl -fsSL -H 'Authorization: token $CODEBERG_TOKEN' -o /tmp/rambo-bot.tgz '$release_url' && \
             sudo mkdir -p /opt/rambo-bot && sudo tar xzf /tmp/rambo-bot.tgz -C /opt/rambo-bot && \
             sudo sh /opt/rambo-bot/install.sh && rm -f /tmp/rambo-bot.tgz"
 
-          ssh -i "$ssh_key" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+          ssh -i "$ssh_key" \
+            -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=no \
+            -o UserKnownHostsFile=/dev/null \
             "${username}@${external_ip}" "$deploy_cmd"
