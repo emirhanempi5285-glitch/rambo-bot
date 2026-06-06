@@ -5,6 +5,7 @@ on:
     inputs:
       release_tag:
         description: Release tag to deploy
+        type: string
         required: false
         default: latest
 
@@ -30,7 +31,7 @@ jobs:
           GCE_INSTANCE: ${{ vars.GCE_INSTANCE }}
           GCE_ZONE: ${{ vars.GCE_ZONE }}
           CODEBERG_TOKEN: ${{ secrets.CODEBERG_TOKEN }}
-          RELEASE_TAG: ${{ forgejo.event.inputs.release_tag }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           set -euo pipefail
 
@@ -44,8 +45,16 @@ jobs:
           ssh-keygen -t ed25519 -N "" -f "$ssh_key" -q
           gcloud compute os-login ssh-keys add --key-file="${ssh_key}.pub" --ttl=10m
 
-          gcloud compute ssh "$GCE_INSTANCE" --project "$GCP_PROJECT" --zone "$GCE_ZONE" \
-            --ssh-key-file="$ssh_key" --command \
-            "curl -fsSL -H 'Authorization: token $CODEBERG_TOKEN' -o /tmp/rambo-bot.tgz '$release_url' && \
-             sudo mkdir -p /opt/rambo-bot && sudo tar xzf /tmp/rambo-bot.tgz -C /opt/rambo-bot && \
-             sudo sh /opt/rambo-bot/install.sh && rm -f /tmp/rambo-bot.tgz"
+          username="$(gcloud compute os-login describe-profile \
+            --format='value(posixAccounts[0].username)')"
+
+          external_ip="$(gcloud compute instances describe "$GCE_INSTANCE" \
+            --project "$GCP_PROJECT" --zone "$GCE_ZONE" \
+            --format='get(networkInterfaces[0].accessConfigs[0].natIP)')"
+
+          deploy_cmd="curl -fsSL -H 'Authorization: token $CODEBERG_TOKEN' -o /tmp/rambo-bot.tgz '$release_url' && \
+            sudo mkdir -p /opt/rambo-bot && sudo tar xzf /tmp/rambo-bot.tgz -C /opt/rambo-bot && \
+            sudo sh /opt/rambo-bot/install.sh && rm -f /tmp/rambo-bot.tgz"
+
+          ssh -i "$ssh_key" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+            "${username}@${external_ip}" "$deploy_cmd"
