@@ -8,9 +8,6 @@
     "start": "node index.js",
     "deploy:commands": "node --env-file=.env deploy-commands.js",
     "dev": "node --env-file=.env index.js",
-    "docker:build": "docker build -t codeberg.org/khoan/rambo-bot:latest .",
-    "docker:push": "docker push codeberg.org/khoan/rambo-bot:latest",
-    "docker:deploy": "npm run docker:build && npm run docker:push",
     "test": "node --experimental-vm-modules node_modules/.bin/jest",
     "test:coverage": "node --experimental-vm-modules node_modules/.bin/jest --coverage"
   },

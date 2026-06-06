@@ -1,7 +1,4 @@
 #!/bin/sh
-# Fetches bot configuration from GCP instance metadata and exports as env vars.
-# Falls back to existing env vars if metadata service is unreachable (local dev).
-
 METADATA_URL="http://metadata.google.internal/computeMetadata/v1/instance/attributes"
 HEADER="Metadata-Flavor: Google"
 
@@ -24,5 +21,4 @@ if curl -sf -H "$HEADER" "$METADATA_URL/" >/dev/null 2>&1; then
 fi
 
 node deploy-commands.js
-
-exec "$@"
+exec node index.js

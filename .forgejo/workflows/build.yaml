@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
 
 env:
-  IMAGE: codeberg.org/khoan/rambo-bot:latest
-  REGISTRY: codeberg.org
-  REGISTRY_USER: khoan
+  PACKAGE_OWNER: khoan
+  PACKAGE_NAME: rambo-bot
+  CODEBERG_URL: https://codeberg.org
 
 jobs:
   test:
@@ -21,20 +21,28 @@ jobs:
       - run: npm ci
       - run: npm test
 
-  build:
+  package:
     needs: test
     runs-on: codeberg-small-lazy
     steps:
       - uses: actions/checkout@v4
-      - name: Install Buildah
-        run: apt-get update && apt-get install -y buildah
-      - name: Build image
-        env:
-          BUILDAH_ISOLATION: chroot
-          STORAGE_DRIVER: vfs
-        run: buildah --storage-driver="$STORAGE_DRIVER" bud --isolation="$BUILDAH_ISOLATION" -t "$IMAGE" .
-      - name: Push image
+
+      - name: Push tarball to Codeberg
         env:
           REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
-          STORAGE_DRIVER: vfs
-        run: printf '%s' "$REGISTRY_TOKEN" | buildah login "$REGISTRY" --username "$REGISTRY_USER" --password-stdin && buildah --storage-driver="$STORAGE_DRIVER" push "$IMAGE"
+          PACKAGE_VERSION: ${{ forgejo.sha }}
+        run: |
+          set -euo pipefail
+
+          tar czf rambo-bot.tgz \
+            --exclude=node_modules --exclude=.git --exclude='.env*' \
+            --exclude='*.test.js' --exclude=.forgejo --exclude=coverage .
+
+          upload() {
+            url="$CODEBERG_URL/api/packages/$PACKAGE_OWNER/generic/$PACKAGE_NAME/$1/rambo-bot.tgz"
+            curl -fsS -u "$PACKAGE_OWNER:$REGISTRY_TOKEN" -X DELETE "$url" || true
+            curl -fsS -u "$PACKAGE_OWNER:$REGISTRY_TOKEN" --upload-file rambo-bot.tgz "$url"
+          }
+
+          upload "$PACKAGE_VERSION"
+          upload latest
