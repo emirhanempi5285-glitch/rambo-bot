@@ -24,6 +24,7 @@ The bot runs under systemd at /opt/rambo-bot.
   install.sh  — npm ci + systemctl restart (called by deploy)
 
 Logs:  journalctl -u rambo-bot -f
+        bootstrap caps journal at 200M and runs weekly log cleanup
 
 Prerequisites (one-time)
 -----

@@ -15,4 +15,20 @@ cp "$(dirname "$0")/rambo-bot.service" /etc/systemd/system/rambo-bot.service
 systemctl daemon-reload
 systemctl enable rambo-bot
 
+mkdir -p /etc/systemd/journald.conf.d
+cat > /etc/systemd/journald.conf.d/size.conf <<EOF
+[Journal]
+SystemMaxUse=200M
+SystemMaxFileSize=20M
+MaxRetentionSec=2week
+EOF
+systemctl restart systemd-journald
+
+cat > /etc/cron.weekly/rambo-log-cleanup <<'EOF'
+#!/bin/sh
+journalctl --vacuum-size=200M
+find /var/log -name '*.gz' -mtime +30 -delete 2>/dev/null || true
+EOF
+chmod +x /etc/cron.weekly/rambo-log-cleanup
+
 echo "Done. Extract app tarball to $APP_DIR and run install.sh"
