@@ -42,8 +42,9 @@ jobs:
             --exclude=node_modules --exclude=.git --exclude='.env*' \
             --exclude='*.test.js' --exclude=.forgejo --exclude=coverage .
 
-          curl -fsS -H "$auth" -X DELETE "$api/releases/tags/$RELEASE_TAG" || true
-          curl -fsS -H "$auth" -X DELETE "$api/tags/$RELEASE_TAG" || true
+          # 404 is expected when the release/tag does not exist yet
+          curl -fsS -H "$auth" -X DELETE "$api/releases/tags/$RELEASE_TAG" 2>/dev/null || true
+          curl -fsS -H "$auth" -X DELETE "$api/tags/$RELEASE_TAG" 2>/dev/null || true
 
           release_id=$(curl -fsS -H "$auth" -H "Content-Type: application/json" \
             -d "{\"tag_name\":\"$RELEASE_TAG\",\"target_commitish\":\"main\",\"name\":\"Latest build\"}" \

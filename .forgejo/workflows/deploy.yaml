@@ -38,7 +38,7 @@ jobs:
 
           release_url="$CODEBERG_URL/$REPO_OWNER/$REPO_NAME/releases/download/$RELEASE_TAG/rambo-bot.tgz"
 
-          ssh_key="$(mktemp)"
+          ssh_key="$(mktemp -u)"
           trap 'gcloud compute os-login ssh-keys remove --key-file="${ssh_key}.pub" 2>/dev/null || true; rm -f "$ssh_key" "${ssh_key}.pub"' EXIT
 
           ssh-keygen -t ed25519 -N "" -f "$ssh_key" -q
