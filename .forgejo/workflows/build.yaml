@@ -2,8 +2,7 @@ name: Build
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   workflow_dispatch:
 
 env:
@@ -13,22 +12,17 @@ env:
   RELEASE_TAG: latest
 
 jobs:
-  test:
+  build:
     runs-on: codeberg-small-lazy
     container:
       image: node:22-alpine
     steps:
       - uses: actions/checkout@v4
+
       - run: npm ci
       - run: npm test
 
-  release:
-    needs: test
-    runs-on: codeberg-small-lazy
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Publish release tarball
+      - name: Publish release
         env:
           CODEBERG_TOKEN: ${{ secrets.CODEBERG_TOKEN }}
         run: |
@@ -42,7 +36,6 @@ jobs:
             --exclude=node_modules --exclude=.git --exclude='.env*' \
             --exclude='*.test.js' --exclude=.forgejo --exclude=coverage .
 
-          # 404 is expected when the release/tag does not exist yet
           curl -fsS -H "$auth" -X DELETE "$api/releases/tags/$RELEASE_TAG" 2>/dev/null || true
           curl -fsS -H "$auth" -X DELETE "$api/tags/$RELEASE_TAG" 2>/dev/null || true
 

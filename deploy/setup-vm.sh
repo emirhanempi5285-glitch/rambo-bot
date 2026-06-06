@@ -1,8 +1,9 @@
 #!/bin/bash
-# One-time bootstrap for the GCP e2-micro VM. Run with: sudo bash deploy/setup-vm.sh
+# One-time VM setup. Called by deploy.sh on first install.
 set -euo pipefail
 
 APP_DIR=/opt/rambo-bot
+DIR="$(cd "$(dirname "$0")" && pwd)"
 
 curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
 apt-get install -y nodejs curl
@@ -11,7 +12,7 @@ id -u rambo-bot >/dev/null 2>&1 || useradd --system --home-dir "$APP_DIR" --shel
 mkdir -p "$APP_DIR"
 chown rambo-bot:rambo-bot "$APP_DIR"
 
-cp "$(dirname "$0")/rambo-bot.service" /etc/systemd/system/rambo-bot.service
+cp "$DIR/rambo-bot.service" /etc/systemd/system/rambo-bot.service
 systemctl daemon-reload
 systemctl enable rambo-bot
 
@@ -30,5 +31,3 @@ journalctl --vacuum-size=200M
 find /var/log -name '*.gz' -mtime +30 -delete 2>/dev/null || true
 EOF
 chmod +x /etc/cron.weekly/rambo-log-cleanup
-
-echo "Done. Extract app tarball to $APP_DIR and run install.sh"

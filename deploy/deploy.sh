@@ -1,42 +1,32 @@
 #!/bin/bash
-# Bootstrap (first run) or deploy (updates) on the VM. Run as root.
-# Usage:
+# Bootstrap or update on the VM. Run as root.
 #   curl -fsSL https://codeberg.org/khoan/rambo-bot/raw/branch/main/deploy/deploy.sh | sudo bash -s
-# Private repo: export CODEBERG_TOKEN=<token> first, then use sudo -E bash -s
-# Optional tag (default: latest): ... | sudo -E bash -s <tag>
+# Private repo: export CODEBERG_TOKEN=<token> && curl ... | sudo -E bash -s
+# Pin a release: ... | sudo bash -s <tag>
 set -euo pipefail
 
-if [ "$(id -u)" -ne 0 ]; then
-  echo "Run as root, e.g. curl ... | sudo bash -s" >&2
-  exit 1
-fi
+[ "$(id -u)" -eq 0 ] || { echo "Run as root: curl ... | sudo bash -s" >&2; exit 1; }
 
 TAG=${1:-latest}
-OWNER=khoan
-REPO=rambo-bot
-CODEBERG_URL=https://codeberg.org
 APP_DIR=/opt/rambo-bot
+URL="https://codeberg.org/khoan/rambo-bot/releases/download/$TAG/rambo-bot.tgz"
 
-tmpdir="$(mktemp -d)"
+tmpdir=$(mktemp -d)
 trap 'rm -rf "$tmpdir"' EXIT
+tgz="$tmpdir/rambo-bot.tgz"
 
-url="$CODEBERG_URL/$OWNER/$REPO/releases/download/$TAG/rambo-bot.tgz"
-if [ -n "${CODEBERG_TOKEN:-}" ]; then
-  curl -fsSL -H "Authorization: token $CODEBERG_TOKEN" -o "$tmpdir/rambo-bot.tgz" "$url"
-else
-  curl -fsSL -o "$tmpdir/rambo-bot.tgz" "$url"
-fi
-tar xzf "$tmpdir/rambo-bot.tgz" -C "$tmpdir"
+curl_args=(-fsSL)
+[ -n "${CODEBERG_TOKEN:-}" ] && curl_args+=(-H "Authorization: token $CODEBERG_TOKEN")
+curl "${curl_args[@]}" -o "$tgz" "$URL"
 
 if [ ! -f /etc/systemd/system/rambo-bot.service ]; then
-  echo "Bootstrapping (first install)..."
+  echo "Bootstrapping..."
+  tar xzf "$tgz" -C "$tmpdir"
   bash "$tmpdir/deploy/setup-vm.sh"
-else
-  echo "Deploying update..."
 fi
 
 mkdir -p "$APP_DIR"
-tar xzf "$tmpdir/rambo-bot.tgz" -C "$APP_DIR"
-sh "$APP_DIR/install.sh"
+tar xzf "$tgz" -C "$APP_DIR"
+"$APP_DIR/install.sh"
 
 echo "Done. Logs: journalctl -u rambo-bot -f"

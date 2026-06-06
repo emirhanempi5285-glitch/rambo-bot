@@ -15,48 +15,33 @@ Environment variables (.env for local dev, GCP instance metadata for production)
   MATCH_POST_BEFORE_MINS=720   (optional)
   VOTE_REMINDER_BEFORE_MINS=30 (optional)
 
-Production (GCP e2-micro)
+Deploy
 -----
 
-The bot runs under systemd at /opt/rambo-bot.
+Push to main → Forgejo tests and publishes release `latest`.
+On the VM, run the same command for first install or updates:
 
-  start.sh    — loads config from instance metadata, registers commands, starts bot
-  install.sh  — npm ci + systemctl restart (called by deploy)
+  curl -fsSL https://codeberg.org/khoan/rambo-bot/raw/branch/main/deploy/deploy.sh | sudo bash -s
 
-Logs:  journalctl -u rambo-bot -f
-        bootstrap caps journal at 200M and runs weekly log cleanup
+  journalctl -u rambo-bot -f    # logs
 
-Prerequisites (one-time)
+Flow: download tarball → bootstrap Node/systemd on first run → extract to /opt/rambo-bot → npm ci → restart.
+
+VM prerequisites (one-time)
 -----
 
-GCP VM:
-  - debian-12, e2-micro
+  - debian-12 e2-micro
   - scopes: firebase.database, userinfo.email, logging.write
-  - VM service account has roles/firebasedatabase.admin
-  - instance metadata set (same keys as .env, kebab-case):
+  - VM service account: roles/firebasedatabase.admin
+  - instance metadata (kebab-case keys matching .env):
     gcloud compute instances add-metadata <INSTANCE> --zone <ZONE> --metadata \
       token=<TOKEN>,app-id=<APP_ID>,guild-id=<GUILD_ID>,channel-id=<CHANNEL_ID>,\
       dev-channel-id=<DEV_CHANNEL_ID>,football-channel-id=<FOOTBALL_CHANNEL_ID>,\
       voice-channel-id=<VOICE_CHANNEL_ID>,audited-users=<IDS>,\
       firebase-db-url=<URL>,match-post-before-mins=720,vote-reminder-before-mins=30
 
-Codeberg:
-  - Push to main once so Build publishes the latest release
-  - CODEBERG_TOKEN only if repo is private (CI always needs it to publish releases)
-
-Install / update on VM
------
-
-  curl -fsSL https://codeberg.org/khoan/rambo-bot/raw/branch/main/deploy/deploy.sh | sudo bash -s
-
-First run bootstraps Node/systemd; later runs deploy updates only.
-Run after each push to main.
-
-CI/CD (Forgejo Actions)
------
-
-  build.yaml — test → tarball → publish release (tag: latest), runs on push to main
-  Secret: CODEBERG_TOKEN (publish releases from CI)
+CI secret: CODEBERG_TOKEN (repo write, to publish releases).
+VM download needs CODEBERG_TOKEN only if the repo is private.
 
 Releases: https://codeberg.org/khoan/rambo-bot/releases
 
