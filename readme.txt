@@ -39,51 +39,23 @@ GCP VM:
       voice-channel-id=<VOICE_CHANNEL_ID>,audited-users=<IDS>,\
       firebase-db-url=<URL>,match-post-before-mins=720,vote-reminder-before-mins=30
 
-Codeberg CI (Settings > Actions):
-  Secrets:  GCP_SA_KEY, CODEBERG_TOKEN (repo API token with release write)
-  Variables: GCP_PROJECT, GCE_INSTANCE, GCE_ZONE
-
-GCP deploy service account:
-  gcloud iam service-accounts create codeberg-deploy \
-    --display-name="Codeberg Actions Deploy"
-
-  for role in compute.instanceAdmin.v1 iam.serviceAccountUser compute.osAdminLogin; do
-    gcloud projects add-iam-policy-binding <PROJECT_ID> \
-      --member="serviceAccount:codeberg-deploy@<PROJECT_ID>.iam.gserviceaccount.com" \
-      --role="roles/$role"
-  done
-
-  gcloud iam service-accounts keys create gcp-sa-key.json \
-    --iam-account=codeberg-deploy@<PROJECT_ID>.iam.gserviceaccount.com
-
-  Add gcp-sa-key.json to GCP_SA_KEY secret, then delete the file.
-
-  OS Login SSH also requires serviceAccountUser on the VM's service account:
-  gcloud iam service-accounts add-iam-policy-binding <VM_SA_EMAIL> \
-    --member="serviceAccount:codeberg-deploy@<PROJECT_ID>.iam.gserviceaccount.com" \
-    --role="roles/iam.serviceAccountUser"
-
-Codeberg releases:
-  - Create CODEBERG_TOKEN in Codeberg Settings > Applications
+Codeberg:
   - Push to main once so Build publishes the latest release
+  - CODEBERG_TOKEN only if repo is private (CI always needs it to publish releases)
 
-Bootstrap VM
+Install / update on VM
 -----
 
-  export CODEBERG_TOKEN=<token>
-  curl -fsSL https://codeberg.org/khoan/rambo-bot/raw/branch/main/deploy/bootstrap.sh | sudo -E bash -s
+  curl -fsSL https://codeberg.org/khoan/rambo-bot/raw/branch/main/deploy/deploy.sh | sudo bash -s
 
-Fetches the latest release tarball, installs Node/systemd, deploys the app.
+First run bootstraps Node/systemd; later runs deploy updates only.
+Run after each push to main.
 
 CI/CD (Forgejo Actions)
 -----
 
-  build.yaml   test → tarball → publish release (tag: latest)
-               runs on push to main
-
-  deploy.yaml  VM downloads release → install.sh → systemctl restart
-               manual trigger only (Actions → Deploy → Run workflow)
-               defaults to latest tag
+  build.yaml — test → tarball → publish release (tag: latest), runs on push to main
+  Secret: CODEBERG_TOKEN (publish releases from CI)
 
 Releases: https://codeberg.org/khoan/rambo-bot/releases
 
