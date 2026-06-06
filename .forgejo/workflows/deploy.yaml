@@ -3,14 +3,14 @@ name: Deploy
 on:
   workflow_dispatch:
     inputs:
-      package_version:
-        description: Package version (latest or commit sha)
+      release_tag:
+        description: Release tag to deploy
         required: false
         default: latest
 
 env:
-  PACKAGE_OWNER: khoan
-  PACKAGE_NAME: rambo-bot
+  REPO_OWNER: khoan
+  REPO_NAME: rambo-bot
   CODEBERG_URL: https://codeberg.org
 
 jobs:
@@ -29,14 +29,14 @@ jobs:
           GCP_PROJECT: ${{ vars.GCP_PROJECT }}
           GCE_INSTANCE: ${{ vars.GCE_INSTANCE }}
           GCE_ZONE: ${{ vars.GCE_ZONE }}
-          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
-          PACKAGE_VERSION: ${{ forgejo.event.inputs.package_version }}
+          CODEBERG_TOKEN: ${{ secrets.CODEBERG_TOKEN }}
+          RELEASE_TAG: ${{ forgejo.event.inputs.release_tag }}
         run: |
           set -euo pipefail
 
           apt-get update && apt-get install -y openssh-client
 
-          package_url="$CODEBERG_URL/api/packages/$PACKAGE_OWNER/generic/$PACKAGE_NAME/$PACKAGE_VERSION/rambo-bot.tgz"
+          release_url="$CODEBERG_URL/$REPO_OWNER/$REPO_NAME/releases/download/$RELEASE_TAG/rambo-bot.tgz"
 
           ssh_key="$(mktemp)"
           trap 'gcloud compute os-login ssh-keys remove --key-file="${ssh_key}.pub" 2>/dev/null || true; rm -f "$ssh_key" "${ssh_key}.pub"' EXIT
@@ -46,6 +46,6 @@ jobs:
 
           gcloud compute ssh "$GCE_INSTANCE" --project "$GCP_PROJECT" --zone "$GCE_ZONE" \
             --ssh-key-file="$ssh_key" --command \
-            "curl -fsSL -u '$PACKAGE_OWNER:$REGISTRY_TOKEN' -o /tmp/rambo-bot.tgz '$package_url' && \
+            "curl -fsSL -H 'Authorization: token $CODEBERG_TOKEN' -o /tmp/rambo-bot.tgz '$release_url' && \
              sudo mkdir -p /opt/rambo-bot && sudo tar xzf /tmp/rambo-bot.tgz -C /opt/rambo-bot && \
              sudo sh /opt/rambo-bot/install.sh && rm -f /tmp/rambo-bot.tgz"

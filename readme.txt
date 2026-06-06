@@ -40,7 +40,7 @@ GCP VM:
       firebase-db-url=<URL>,match-post-before-mins=720,vote-reminder-before-mins=30
 
 Codeberg CI (Settings > Actions):
-  Secrets:  GCP_SA_KEY, REGISTRY_TOKEN
+  Secrets:  GCP_SA_KEY, CODEBERG_TOKEN (repo API token with release write)
   Variables: GCP_PROJECT, GCE_INSTANCE, GCE_ZONE
 
 GCP deploy service account:
@@ -58,29 +58,29 @@ GCP deploy service account:
 
   Add gcp-sa-key.json to GCP_SA_KEY secret, then delete the file.
 
-Package registry:
-  - Create REGISTRY_TOKEN in Codeberg Settings > Applications
-  - Push to main once so Build publishes the tarball
+Codeberg releases:
+  - Create CODEBERG_TOKEN in Codeberg Settings > Applications
+  - Push to main once so Build publishes the latest release
 
 Bootstrap VM
 -----
 
-  export REGISTRY_TOKEN=<token>
+  export CODEBERG_TOKEN=<token>
   curl -fsSL https://codeberg.org/khoan/rambo-bot/raw/branch/main/deploy/bootstrap.sh | sudo -E bash -s
 
-Fetches the latest tarball, installs Node/systemd, deploys the app.
+Fetches the latest release tarball, installs Node/systemd, deploys the app.
 
 CI/CD (Forgejo Actions)
 -----
 
-  build.yaml   test → tarball → push to Codeberg (/{sha}/ and /latest/)
+  build.yaml   test → tarball → publish release (tag: latest)
                runs on push to main
 
-  deploy.yaml  VM downloads tarball → install.sh → systemctl restart
+  deploy.yaml  VM downloads release → install.sh → systemctl restart
                manual trigger only (Actions → Deploy → Run workflow)
-               defaults to latest package; optional commit sha input
+               defaults to latest tag
 
-Packages: https://codeberg.org/khoan/-/packages
+Releases: https://codeberg.org/khoan/rambo-bot/releases
 
 Tournament data
 -----
