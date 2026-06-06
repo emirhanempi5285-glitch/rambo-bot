@@ -12,18 +12,21 @@ env:
   RELEASE_TAG: latest
 
 jobs:
-  build:
+  test:
     runs-on: codeberg-small-lazy
     container:
       image: node:22-alpine
     steps:
       - uses: actions/checkout@v4
-
       - run: npm ci
       - run: npm test
-      - run: apk add --no-cache curl
 
-      - name: Publish release
+  release:
+    needs: test
+    runs-on: codeberg-small-lazy
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish release tarball
         env:
           CODEBERG_TOKEN: ${{ secrets.CODEBERG_TOKEN }}
         run: |
