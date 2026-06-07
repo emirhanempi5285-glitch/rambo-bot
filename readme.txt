@@ -51,7 +51,6 @@ Tournament data
 Lives in Firebase under tournament/.
 
   firebase database:set /tournament templates/worldcup2026.json --project <PROJECT_ID>
-  firebase database:set /tournament templates/worldcup2026-test.json --project <PROJECT_ID>
   node validate-playoff.js   # validate before uploading
 
 Flavor text

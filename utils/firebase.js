@@ -34,27 +34,28 @@ export async function updateMatch(matchIndex, content) {
   logger.info(`Updated match index [${matchIndex}]: ${Object.keys(content).join(', ')}`);
 }
 
-export async function updateMatchResult(matchIndex, homeScore, awayScore) {
+export async function updateMatchResult(matchIndex, homeScore, awayScore, extraFields = {}) {
   try {
     const ref = db.ref(`tournament/matches/${matchIndex}`);
-    const snapshot = await ref.once('value');
-    if (snapshot.val() === null) {
-      return { success: false, error: 'not_found' };
-    }
+    const result = await ref.transaction((match) => {
+      if (match === null || match.hasResult) return;
+      return {
+        ...match,
+        hasResult: true,
+        isCalculated: false,
+        result: {
+          home: homeScore,
+          away: awayScore,
+        },
+        ...extraFields,
+      };
+    });
 
-    const match = snapshot.val();
-    if (match.hasResult) {
+    const match = result.snapshot.val();
+    if (!result.committed) {
+      if (match === null) return { success: false, error: 'not_found' };
       return { success: false, error: 'already_exists', match };
     }
-
-    await ref.update({
-      hasResult: true,
-      isCalculated: false,
-      result: {
-        home: homeScore,
-        away: awayScore,
-      },
-    });
 
     bustPrefix('matches');
     logger.info(`Updated match index [${matchIndex}] with result ${homeScore} - ${awayScore}`);
@@ -95,6 +96,56 @@ export async function updatePlayers(content) {
   await ref.update(content);
   bustPrefix('players');
   logger.info(`Updated ${Object.keys(content).length} player(s)`);
+}
+
+export async function finalizeGroupStandingsUpdate(groupKey, teamStatsByName, matchIndex, matchFields) {
+  const updates = {};
+  for (const [teamName, stats] of Object.entries(teamStatsByName)) {
+    for (const [field, value] of Object.entries(stats)) {
+      updates[`groups/${groupKey}/${teamName}/${field}`] = value;
+    }
+  }
+  for (const [field, value] of Object.entries(matchFields)) {
+    updates[`matches/${matchIndex}/${field}`] = value;
+  }
+
+  await db.ref('tournament').update(updates);
+  bustPrefix('groups');
+  bustPrefix('matches');
+  logger.info(`Finalized group ${groupKey.toUpperCase()} standings and match index [${matchIndex}]`);
+}
+
+export async function updateGroupTeamRankFields(rankUpdates) {
+  if (!rankUpdates || rankUpdates.length === 0) return;
+
+  const updates = {};
+  for (const { groupKey, teamName, field, value } of rankUpdates) {
+    updates[`groups/${groupKey}/${teamName}/${field}`] = value;
+  }
+
+  await db.ref('tournament').update(updates);
+  bustPrefix('groups');
+  logger.info(`Updated ${rankUpdates.length} group ranking field(s)`);
+}
+
+export async function finalizeMatchCalculations(calculatedMatches, players) {
+  if (!calculatedMatches || calculatedMatches.length === 0) return;
+
+  const updates = {};
+  for (const [userId, player] of Object.entries(players)) {
+    updates[`players/${userId}`] = player;
+  }
+  for (const { matchIndex, randomPicks } of calculatedMatches) {
+    updates[`matches/${matchIndex}/isCalculated`] = true;
+    if (randomPicks && Object.keys(randomPicks).length > 0) {
+      updates[`matches/${matchIndex}/randomPicks`] = randomPicks;
+    }
+  }
+
+  await db.ref('tournament').update(updates);
+  bustPrefix('players');
+  bustPrefix('matches');
+  logger.info(`Finalized ${calculatedMatches.length} match calculation(s) and ${Object.keys(players).length} player(s)`);
 }
 
 export async function readAllVotes() {

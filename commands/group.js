@@ -2,6 +2,17 @@ import { SlashCommandBuilder, EmbedBuilder, MessageFlags } from 'discord.js';
 import { readTournamentData } from '../utils/firebase.js';
 import { withErrorHandler, getTournamentName } from '../utils/command.js';
 
+function manualRank(team) {
+  return Number.isFinite(team.manualRank) ? team.manualRank : Number.MAX_SAFE_INTEGER;
+}
+
+function compareGroupTeams(a, b) {
+  return b.points - a.points ||
+    b.goalDifference - a.goalDifference ||
+    b.for - a.for ||
+    manualRank(a) - manualRank(b);
+}
+
 export const data = new SlashCommandBuilder()
   .setName('group')
   .setDescription('Bảng đấu — xem ai đang sống ai đang chết')
@@ -40,7 +51,7 @@ export const execute = withErrorHandler(async (interaction) => {
   const groupBlocks = groupKeys.map((key) => {
     const teams = Object.entries(groups[key])
       .map(([name, s]) => ({ name, ...s }))
-      .sort((a, b) => b.points - a.points || b.goalDifference - a.goalDifference || b.for - a.for);
+      .sort(compareGroupTeams);
 
     const rows = teams.map((t, i) => {
       const gd = t.goalDifference >= 0 ? `+${t.goalDifference}` : `${t.goalDifference}`;

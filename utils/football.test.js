@@ -5,6 +5,7 @@ jest.unstable_mockModule('./firebase.js', () => ({
   readTournamentConfig: jest.fn(),
   updateMatch: jest.fn(),
   updatePlayers: jest.fn(),
+  finalizeMatchCalculations: jest.fn(),
   readMatchVotes: jest.fn(),
   readAllVotes: jest.fn(),
   readPlayers: jest.fn(),
@@ -12,6 +13,7 @@ jest.unstable_mockModule('./firebase.js', () => ({
   readCurses: jest.fn(),
   readAllBadges: jest.fn(),
   updateGroupTeam: jest.fn(),
+  finalizeGroupStandingsUpdate: jest.fn(),
   saveMatchRandomPicks: jest.fn(),
 }));
 
@@ -52,6 +54,11 @@ jest.unstable_mockModule('discord.js', () => ({
     setStyle: jest.fn().mockReturnThis(),
   })),
   ButtonStyle: { Success: 1, Primary: 2, Danger: 3 },
+  StringSelectMenuBuilder: jest.fn().mockImplementation(() => ({
+    setCustomId: jest.fn().mockReturnThis(),
+    setPlaceholder: jest.fn().mockReturnThis(),
+    addOptions: jest.fn().mockReturnThis(),
+  })),
   EmbedBuilder: jest.fn().mockImplementation(() => ({
     setTitle: jest.fn().mockReturnThis(),
     setDescription: jest.fn().mockReturnThis(),
@@ -68,6 +75,7 @@ const {
   CURSE_PTS,
   calculateMatches,
   updateGroupStandings,
+  resolveAndAnnounceKnockouts,
   matchPostJob,
   voteReminderJob,
   calculatingJob,
@@ -207,6 +215,30 @@ describe('resolveMatchPicks', () => {
 });
 
 describe('calculateMatches', () => {
+  test('skips matches already marked as calculated', async () => {
+    const match = {
+      id: 1,
+      home: 'Brazil',
+      away: 'Argentina',
+      result: { home: 2, away: 0 },
+      messageId: 'msg1',
+      isCalculated: true,
+    };
+
+    firebaseMock.readAllVotes.mockResolvedValue({});
+    firebaseMock.readPlayerWagers.mockResolvedValue({});
+    firebaseMock.readCurses.mockResolvedValue({});
+    firebaseMock.readPlayers.mockResolvedValue({ u1: { points: 0, matches: 0 } });
+    firebaseMock.readTournamentData
+      .mockResolvedValueOnce([match])
+      .mockResolvedValue([{ ...match, isCalculated: true }]);
+
+    const result = await calculateMatches([match], null);
+    expect(result).toEqual({});
+    expect(firebaseMock.finalizeMatchCalculations).not.toHaveBeenCalled();
+    expect(firebaseMock.updateMatch).not.toHaveBeenCalledWith(0, expect.objectContaining({ isCalculated: true }));
+  });
+
   test('skips when no players', async () => {
     firebaseMock.readAllVotes.mockResolvedValue({});
     firebaseMock.readPlayerWagers.mockResolvedValue({});
@@ -236,18 +268,54 @@ describe('calculateMatches', () => {
     firebaseMock.saveMatchRandomPicks.mockResolvedValue();
     firebaseMock.updateMatch.mockResolvedValue();
     firebaseMock.updatePlayers.mockResolvedValue();
-    firebaseMock.readTournamentData.mockResolvedValue([match]);
+    firebaseMock.readTournamentData
+      .mockResolvedValueOnce([match])
+      .mockResolvedValue([{ ...match, isCalculated: true }]);
     firebaseMock.readAllBadges.mockResolvedValue({});
 
     helperMock.getMatchVotes.mockReturnValue({ u1: { vote: 'Brazil' }, u2: { vote: 'Argentina' } });
 
     const result = await calculateMatches([match], null);
     expect(result).toHaveProperty('1');
-    expect(firebaseMock.updatePlayers).toHaveBeenCalled();
+    expect(firebaseMock.finalizeMatchCalculations).toHaveBeenCalledWith(
+      [expect.objectContaining({ matchIndex: 0 })],
+      expect.objectContaining({ u1: expect.objectContaining({ points: expect.any(Number) }) }),
+    );
+    expect(firebaseMock.updateMatch).not.toHaveBeenCalledWith(0, expect.objectContaining({ isCalculated: true }));
+  });
+
+  test('finalizes players, random picks, and calculated flag in one persistence step', async () => {
+    const match = { id: 1, home: 'A', away: 'B', result: { home: 1, away: 0 }, messageId: 'msg1' };
+    const players = { u1: { points: 0, matches: 0 } };
+
+    firebaseMock.readAllVotes.mockResolvedValue({});
+    firebaseMock.readPlayerWagers.mockResolvedValue({});
+    firebaseMock.readCurses.mockResolvedValue({});
+    firebaseMock.readPlayers.mockResolvedValue({ ...players });
+    firebaseMock.readTournamentData
+      .mockResolvedValueOnce([match])
+      .mockResolvedValue([{ ...match, isCalculated: true }]);
+    firebaseMock.readAllBadges.mockResolvedValue({});
+    helperMock.getMatchVotes.mockReturnValue(null);
+
+    await calculateMatches([match], null);
+
+    expect(firebaseMock.finalizeMatchCalculations).toHaveBeenCalledWith(
+      [expect.objectContaining({
+        matchIndex: 0,
+        randomPicks: expect.objectContaining({ u1: expect.any(String) }),
+      })],
+      expect.objectContaining({
+        u1: expect.objectContaining({ matches: 1 }),
+      }),
+    );
+    expect(firebaseMock.updateMatch).not.toHaveBeenCalledWith(0, expect.objectContaining({ isCalculated: true }));
+    expect(firebaseMock.updatePlayers).not.toHaveBeenCalled();
+    expect(firebaseMock.saveMatchRandomPicks).not.toHaveBeenCalled();
   });
 
   test('skips duplicate match ids (calculationLock)', async () => {
-    const match = { id: 200, home: 'A', away: 'B', result: { home: 1, away: 0 }, messageId: 'msg200' };
+    const match = { id: 1, home: 'A', away: 'B', result: { home: 1, away: 0 }, messageId: 'msg1' };
     const players = { u1: { points: 0, matches: 0 } };
 
     firebaseMock.readAllVotes.mockResolvedValue({});
@@ -257,7 +325,9 @@ describe('calculateMatches', () => {
     firebaseMock.saveMatchRandomPicks.mockResolvedValue();
     firebaseMock.updateMatch.mockResolvedValue();
     firebaseMock.updatePlayers.mockResolvedValue();
-    firebaseMock.readTournamentData.mockResolvedValue([match]);
+    firebaseMock.readTournamentData
+      .mockResolvedValueOnce([match])
+      .mockResolvedValue([{ ...match, isCalculated: true }]);
     firebaseMock.readAllBadges.mockResolvedValue({});
     helperMock.getMatchVotes.mockReturnValue(null);
 
@@ -302,14 +372,21 @@ describe('updateGroupStandings', () => {
     firebaseMock.readTournamentData
       .mockResolvedValueOnce([freshMatch])
       .mockResolvedValueOnce(groups);
-    firebaseMock.updateGroupTeam.mockResolvedValue();
+    firebaseMock.finalizeGroupStandingsUpdate.mockResolvedValue();
     firebaseMock.updateMatch.mockResolvedValue();
 
     await updateGroupStandings(match);
 
-    expect(firebaseMock.updateGroupTeam).toHaveBeenCalledWith('a', 'Brazil', expect.objectContaining({ won: 1, points: 3 }));
-    expect(firebaseMock.updateGroupTeam).toHaveBeenCalledWith('a', 'Argentina', expect.objectContaining({ lost: 1, points: 0 }));
-    expect(firebaseMock.updateMatch).toHaveBeenCalledWith(0, { groupUpdated: true });
+    expect(firebaseMock.finalizeGroupStandingsUpdate).toHaveBeenCalledWith(
+      'a',
+      expect.objectContaining({
+        Brazil: expect.objectContaining({ won: 1, points: 3 }),
+        Argentina: expect.objectContaining({ lost: 1, points: 0 }),
+      }),
+      0,
+      { groupUpdated: true },
+    );
+    expect(firebaseMock.updateMatch).not.toHaveBeenCalledWith(0, { groupUpdated: true });
   });
 
   test('handles draw correctly', async () => {
@@ -325,13 +402,20 @@ describe('updateGroupStandings', () => {
     firebaseMock.readTournamentData
       .mockResolvedValueOnce([freshMatch])
       .mockResolvedValueOnce(groups);
-    firebaseMock.updateGroupTeam.mockResolvedValue();
+    firebaseMock.finalizeGroupStandingsUpdate.mockResolvedValue();
     firebaseMock.updateMatch.mockResolvedValue();
 
     await updateGroupStandings(match);
 
-    expect(firebaseMock.updateGroupTeam).toHaveBeenCalledWith('b', 'France', expect.objectContaining({ drawn: 1, points: 1 }));
-    expect(firebaseMock.updateGroupTeam).toHaveBeenCalledWith('b', 'Spain', expect.objectContaining({ drawn: 1, points: 1 }));
+    expect(firebaseMock.finalizeGroupStandingsUpdate).toHaveBeenCalledWith(
+      'b',
+      expect.objectContaining({
+        France: expect.objectContaining({ drawn: 1, points: 1 }),
+        Spain: expect.objectContaining({ drawn: 1, points: 1 }),
+      }),
+      1,
+      { groupUpdated: true },
+    );
   });
 
   test('warns when teams not found in any group', async () => {
@@ -351,6 +435,83 @@ describe('updateGroupStandings', () => {
     await updateGroupStandings(match);
 
     expect(loggerMock.default.warn).toHaveBeenCalledWith(expect.stringContaining('Could not find group'));
+  });
+
+  test('does not ask for manual order until every team in the group has finished', async () => {
+    const previousDevChannel = process.env.DEV_CHANNEL_ID;
+    process.env.DEV_CHANNEL_ID = 'dev123';
+    try {
+      const send = jest.fn().mockResolvedValue();
+      const client = makeClient({ send });
+      const match = { id: 4, home: 'Brazil', away: 'Argentina', result: { home: 1, away: 1 }, hasResult: true };
+      const freshMatch = { ...match, groupUpdated: false };
+      const groups = {
+        a: {
+          Brazil: { played: 1, won: 0, drawn: 1, lost: 0, for: 1, against: 1, goalDifference: 0, points: 1 },
+          Argentina: { played: 1, won: 0, drawn: 1, lost: 0, for: 1, against: 1, goalDifference: 0, points: 1 },
+          Croatia: { played: 2, won: 1, drawn: 0, lost: 1, for: 2, against: 2, goalDifference: 0, points: 3 },
+          Japan: { played: 2, won: 1, drawn: 0, lost: 1, for: 2, against: 2, goalDifference: 0, points: 3 },
+        },
+      };
+
+      firebaseMock.readTournamentData
+        .mockResolvedValueOnce([freshMatch])
+        .mockResolvedValueOnce(groups);
+      firebaseMock.finalizeGroupStandingsUpdate.mockResolvedValue();
+      firebaseMock.updateMatch.mockResolvedValue();
+
+      await updateGroupStandings(match, client);
+
+      expect(client.channels.fetch).not.toHaveBeenCalled();
+      expect(firebaseMock.finalizeGroupStandingsUpdate).toHaveBeenCalledWith(
+        'a',
+        expect.any(Object),
+        3,
+        { groupUpdated: true },
+      );
+    } finally {
+      if (previousDevChannel === undefined) delete process.env.DEV_CHANNEL_ID;
+      else process.env.DEV_CHANNEL_ID = previousDevChannel;
+    }
+  });
+
+  test('asks dev channel for final order when a completed group remains tied', async () => {
+    const previousDevChannel = process.env.DEV_CHANNEL_ID;
+    process.env.DEV_CHANNEL_ID = 'dev123';
+    try {
+      const send = jest.fn().mockResolvedValue();
+      const client = makeClient({ send });
+      const match = { id: 5, home: 'Brazil', away: 'Argentina', result: { home: 1, away: 1 }, hasResult: true };
+      const freshMatch = { ...match, groupUpdated: false };
+      const groups = {
+        a: {
+          Brazil: { played: 2, won: 1, drawn: 1, lost: 0, for: 3, against: 1, goalDifference: 2, points: 4 },
+          Argentina: { played: 2, won: 1, drawn: 1, lost: 0, for: 3, against: 1, goalDifference: 2, points: 4 },
+          Croatia: { played: 3, won: 1, drawn: 0, lost: 2, for: 2, against: 4, goalDifference: -2, points: 3 },
+          Japan: { played: 3, won: 0, drawn: 0, lost: 3, for: 1, against: 4, goalDifference: -3, points: 0 },
+        },
+      };
+
+      firebaseMock.readTournamentData
+        .mockResolvedValueOnce([freshMatch])
+        .mockResolvedValueOnce(groups);
+      firebaseMock.finalizeGroupStandingsUpdate.mockResolvedValue();
+      firebaseMock.updateMatch.mockResolvedValue();
+
+      await updateGroupStandings(match, client);
+
+      expect(client.channels.fetch).toHaveBeenCalledWith('dev123');
+      expect(send).toHaveBeenCalledWith(expect.objectContaining({ embeds: expect.any(Array) }));
+      expect(firebaseMock.finalizeGroupStandingsUpdate).toHaveBeenCalledWith(
+        'a',
+        expect.any(Object),
+        4,
+        { groupUpdated: true, tieBreakerAlerted: true },
+      );
+    } finally {
+      if (previousDevChannel === undefined) delete process.env.DEV_CHANNEL_ID;
+      else process.env.DEV_CHANNEL_ID = previousDevChannel;
+    }
   });
 });
 
@@ -605,7 +766,7 @@ describe('calculatingJob', () => {
     helperMock.getMatchDay.mockReturnValue('2026-06-14');
 
     await onTick();
-    expect(firebaseMock.updatePlayers).toHaveBeenCalled();
+    expect(firebaseMock.finalizeMatchCalculations).toHaveBeenCalled();
   });
 
   test('tick catches and logs errors', async () => {
@@ -728,6 +889,158 @@ describe('calculateMatches — curse resolution', () => {
     const deltas = await calculateMatches([match], null);
     expect(deltas[51].curser.delta).toBeGreaterThan(deltas[51].target.delta);
   });
+
+  test('curse: negative balance from curse marks comeback eligibility', async () => {
+    const match = { id: 52, home: 'Brazil', away: 'Argentina', result: { home: 1, away: 0 }, messageId: 'msg52' };
+    const players = {
+      curser: { points: 0, matches: 0 },
+      target: { points: 0, matches: 0 },
+    };
+    const votes = { '51': { msg52: { curser: { vote: 'Brazil' }, target: { vote: 'Brazil' } } } };
+    const curses = { 52: { curser: { target: 'target' } } };
+
+    firebaseMock.readAllVotes.mockResolvedValue(votes);
+    firebaseMock.readPlayerWagers.mockResolvedValue({});
+    firebaseMock.readCurses.mockResolvedValue(curses);
+    firebaseMock.readPlayers.mockResolvedValue({ ...players });
+    firebaseMock.saveMatchRandomPicks.mockResolvedValue();
+    firebaseMock.updateMatch.mockResolvedValue();
+    firebaseMock.updatePlayers.mockResolvedValue();
+    firebaseMock.readTournamentData.mockResolvedValue([match]);
+    firebaseMock.readAllBadges.mockResolvedValue({});
+    helperMock.getMatchVotes.mockReturnValue({ curser: { vote: 'Brazil' }, target: { vote: 'Brazil' } });
+
+    await calculateMatches([match], null);
+
+    expect(firebaseMock.finalizeMatchCalculations).toHaveBeenCalledWith(expect.any(Array), expect.objectContaining({
+      curser: expect.objectContaining({ points: -5, hadNegativeBalance: true }),
+    }));
+  });
+});
+
+describe('resolveAndAnnounceKnockouts', () => {
+  test('does not resolve winner/loser bracket codes from a drawn knockout match without advancingTeam', async () => {
+    const allMatches = [
+      { id: 73, home: 'A', away: 'B', hasResult: true, isCalculated: true, result: { home: 1, away: 1 } },
+      { id: 74, home: 'C', away: 'D', hasResult: true, isCalculated: true, result: { home: 2, away: 0 } },
+      { id: 89, home: 'W73', away: 'W74', date: '2026-07-01T00:00:00Z' },
+    ];
+
+    firebaseMock.updateMatch.mockResolvedValue();
+
+    await resolveAndAnnounceKnockouts(makeClient(), allMatches);
+
+    expect(firebaseMock.updateMatch).not.toHaveBeenCalledWith(88, expect.objectContaining({ home: 'draw' }));
+    expect(firebaseMock.updateMatch).not.toHaveBeenCalledWith(88, expect.anything());
+  });
+
+  test('uses advancingTeam to resolve winner/loser bracket codes after a drawn knockout match', async () => {
+    const send = jest.fn().mockResolvedValue();
+    const client = makeClient(makeChannel({ send }));
+    const allMatches = [
+      { id: 73, home: 'A', away: 'B', hasResult: true, isCalculated: true, result: { home: 1, away: 1 }, advancingTeam: 'B' },
+      { id: 74, home: 'C', away: 'D', hasResult: true, isCalculated: true, result: { home: 2, away: 0 } },
+      { id: 89, home: 'W73', away: 'W74', date: '2026-07-01T00:00:00Z' },
+    ];
+
+    firebaseMock.updateMatch.mockResolvedValue();
+
+    await resolveAndAnnounceKnockouts(client, allMatches);
+
+    expect(firebaseMock.updateMatch).toHaveBeenCalledWith(88, { home: 'B', away: 'C' });
+    expect(send).toHaveBeenCalled();
+  });
+
+  test('announces a round when only some target matches were already resolved individually', async () => {
+    const send = jest.fn().mockResolvedValue();
+    const client = makeClient(makeChannel({ send }));
+    const allMatches = [
+      { id: 73, home: 'A', away: 'B', hasResult: true, isCalculated: true, result: { home: 1, away: 0 } },
+      { id: 74, home: 'C', away: 'D', hasResult: true, isCalculated: true, result: { home: 2, away: 0 } },
+      { id: 75, home: 'E', away: 'F', hasResult: true, isCalculated: true, result: { home: 0, away: 1 } },
+      { id: 76, home: 'G', away: 'H', hasResult: true, isCalculated: true, result: { home: 3, away: 1 } },
+      { id: 89, home: 'A', away: 'C', date: '2026-07-01T00:00:00Z' },
+      { id: 90, home: 'W75', away: 'W76', date: '2026-07-01T03:00:00Z' },
+    ];
+
+    firebaseMock.updateMatch.mockResolvedValue();
+
+    await resolveAndAnnounceKnockouts(client, allMatches);
+
+    expect(firebaseMock.updateMatch).toHaveBeenCalledWith(89, { home: 'F', away: 'G' });
+    expect(firebaseMock.updateMatch).not.toHaveBeenCalledWith(88, expect.objectContaining({ home: expect.any(String) }));
+    expect(send).toHaveBeenCalled();
+    expect(firebaseMock.updateMatch).toHaveBeenCalledWith(88, { bracketAnnounced: true });
+    expect(firebaseMock.updateMatch).toHaveBeenCalledWith(89, { bracketAnnounced: true });
+  });
+
+  test('announces a resolved round if it was not marked announced yet', async () => {
+    const send = jest.fn().mockResolvedValue();
+    const client = makeClient(makeChannel({ send }));
+    const allMatches = [
+      { id: 73, home: 'A', away: 'B', hasResult: true, isCalculated: true, result: { home: 1, away: 0 } },
+      { id: 74, home: 'C', away: 'D', hasResult: true, isCalculated: true, result: { home: 2, away: 0 } },
+      { id: 89, home: 'A', away: 'C', date: '2026-07-01T00:00:00Z' },
+    ];
+
+    await resolveAndAnnounceKnockouts(client, allMatches);
+
+    expect(send).toHaveBeenCalled();
+    expect(firebaseMock.updateMatch).toHaveBeenCalledWith(88, { bracketAnnounced: true });
+  });
+
+  test('does not re-announce a round when all target matches are already marked announced', async () => {
+    const send = jest.fn().mockResolvedValue();
+    const client = makeClient(makeChannel({ send }));
+    const allMatches = [
+      { id: 73, home: 'A', away: 'B', hasResult: true, isCalculated: true, result: { home: 1, away: 0 } },
+      { id: 74, home: 'C', away: 'D', hasResult: true, isCalculated: true, result: { home: 2, away: 0 } },
+      { id: 89, home: 'A', away: 'C', date: '2026-07-01T00:00:00Z', bracketAnnounced: true },
+    ];
+
+    await resolveAndAnnounceKnockouts(client, allMatches);
+
+    expect(firebaseMock.updateMatch).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  test('sends a fresh group tie alert when round-of-32 resolution is blocked', async () => {
+    const previousDevChannel = process.env.DEV_CHANNEL_ID;
+    process.env.DEV_CHANNEL_ID = 'dev123';
+    try {
+      const send = jest.fn().mockResolvedValue();
+      const client = makeClient(makeChannel({ send }));
+      const groupMatches = Array.from({ length: 72 }, (_, i) => ({
+        id: i + 1,
+        isCalculated: true,
+      }));
+      const allMatches = [
+        ...groupMatches,
+        { id: 73, home: '1A', away: '2B', date: '2026-07-01T00:00:00Z' },
+      ];
+      const groups = {
+        a: {
+          Brazil: { played: 3, won: 2, drawn: 1, lost: 0, for: 5, against: 2, goalDifference: 3, points: 7 },
+          Argentina: { played: 3, won: 2, drawn: 1, lost: 0, for: 5, against: 2, goalDifference: 3, points: 7 },
+          Croatia: { played: 3, won: 1, drawn: 0, lost: 2, for: 2, against: 4, goalDifference: -2, points: 3 },
+          Japan: { played: 3, won: 0, drawn: 0, lost: 3, for: 1, against: 5, goalDifference: -4, points: 0 },
+        },
+      };
+      firebaseMock.readTournamentData.mockImplementation((path) => {
+        if (path === 'groups') return Promise.resolve(groups);
+        return Promise.resolve(allMatches);
+      });
+
+      await resolveAndAnnounceKnockouts(client, allMatches);
+
+      expect(client.channels.fetch).toHaveBeenCalledWith('dev123');
+      expect(send).toHaveBeenCalledWith(expect.objectContaining({ components: expect.any(Array) }));
+      expect(firebaseMock.updateMatch).not.toHaveBeenCalledWith(72, expect.objectContaining({ home: expect.any(String) }));
+    } finally {
+      if (previousDevChannel === undefined) delete process.env.DEV_CHANNEL_ID;
+      else process.env.DEV_CHANNEL_ID = previousDevChannel;
+    }
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -792,6 +1105,39 @@ describe('calculateMatches — all-win / all-lose edge cases', () => {
     expect(result[matchId].u2.delta).toBeLessThan(0);
     expect(result[matchId].u3.delta).toBeLessThan(0);
   });
+
+  test('winner payout rounding remains zero-sum', async () => {
+    const matchId = 403;
+    const match = { id: matchId, home: 'A', away: 'B', result: { home: 1, away: 0 }, messageId: `msg${matchId}` };
+    const players = {
+      u1: { points: 0, matches: 0 },
+      u2: { points: 0, matches: 0 },
+      u3: { points: 0, matches: 0 },
+      u4: { points: 0, matches: 0 },
+    };
+    const voteMap = {
+      u1: { vote: 'A' },
+      u2: { vote: 'A' },
+      u3: { vote: 'A' },
+      u4: { vote: 'B' },
+    };
+    const votes = { [matchId - 1]: { [`msg${matchId}`]: voteMap } };
+
+    firebaseMock.readAllVotes.mockResolvedValue(votes);
+    firebaseMock.readPlayerWagers.mockResolvedValue({});
+    firebaseMock.readCurses.mockResolvedValue({});
+    firebaseMock.readPlayers.mockResolvedValue(players);
+    firebaseMock.saveMatchRandomPicks.mockResolvedValue();
+    firebaseMock.updateMatch.mockResolvedValue();
+    firebaseMock.updatePlayers.mockResolvedValue();
+    firebaseMock.readTournamentData.mockResolvedValue([match]);
+    firebaseMock.readAllBadges.mockResolvedValue({});
+    helperMock.getMatchVotes.mockReturnValue(voteMap);
+
+    const result = await calculateMatches([match], null);
+    const totalDelta = Object.values(result[matchId]).reduce((sum, d) => sum + d.delta, 0);
+    expect(totalDelta).toBe(0);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -840,7 +1186,7 @@ describe('updateGroupStandings — already updated in DB', () => {
     firebaseMock.readTournamentData.mockResolvedValueOnce([freshMatch]);
 
     await updateGroupStandings(match);
-    expect(firebaseMock.updateGroupTeam).not.toHaveBeenCalled();
+    expect(firebaseMock.finalizeGroupStandingsUpdate).not.toHaveBeenCalled();
   });
 });
 
@@ -882,22 +1228,25 @@ describe('matchPostJob — playoff match with bracket codes', () => {
     const onTick = getOnTick();
 
     const soon = new Date(Date.now() + 60_000).toISOString();
+    const groupMatches = Array.from({ length: 72 }, (_, i) => ({
+      id: i + 1,
+      date: '2026-06-01T00:00:00Z',
+      isCalculated: true,
+      messageId: `group-${i + 1}`,
+    }));
     const allMatches = [
-      { id: 73, home: '1A', away: '2B', date: soon, messageId: null, location: 'Stadium' },
+      ...groupMatches,
+      { id: 73, home: '2A', away: '2B', date: soon, messageId: null, location: 'Stadium' },
     ];
 
     const groups = {
       a: {
         Brazil: { played: 3, won: 3, drawn: 0, lost: 0, for: 9, against: 1, goalDifference: 8, points: 9 },
         Argentina: { played: 3, won: 2, drawn: 0, lost: 1, for: 6, against: 3, goalDifference: 3, points: 6 },
-        Colombia: { played: 3, won: 1, drawn: 0, lost: 2, for: 3, against: 6, goalDifference: -3, points: 3 },
-        Uruguay: { played: 3, won: 0, drawn: 0, lost: 3, for: 1, against: 9, goalDifference: -8, points: 0 },
       },
       b: {
         France: { played: 3, won: 3, drawn: 0, lost: 0, for: 9, against: 1, goalDifference: 8, points: 9 },
         Spain: { played: 3, won: 2, drawn: 0, lost: 1, for: 6, against: 3, goalDifference: 3, points: 6 },
-        England: { played: 3, won: 1, drawn: 0, lost: 2, for: 3, against: 6, goalDifference: -3, points: 3 },
-        Germany: { played: 3, won: 0, drawn: 0, lost: 3, for: 1, against: 9, goalDifference: -8, points: 0 },
       },
     };
 
@@ -911,5 +1260,208 @@ describe('matchPostJob — playoff match with bracket codes', () => {
     await onTick();
     expect(send).toHaveBeenCalled();
     expect(firebaseMock.updateMatch).toHaveBeenCalledWith(72, expect.objectContaining({ messageId: 'playoffMsg' }));
+  });
+
+  test('uses FIFA Annex C mapping for third-place round-of-32 slots', async () => {
+    const getOnTick = captureOnTick();
+    const send = jest.fn().mockResolvedValue({ id: 'annexMsg' });
+    const channel = { send, messages: undefined };
+    const client = makeClient(channel);
+    matchPostJob(client);
+    const onTick = getOnTick();
+
+    const soon = new Date(Date.now() + 60_000).toISOString();
+    const groupMatches = Array.from({ length: 72 }, (_, i) => ({
+      id: i + 1,
+      date: '2026-06-01T00:00:00Z',
+      isCalculated: true,
+      messageId: `group-${i + 1}`,
+    }));
+    const allMatches = [
+      ...groupMatches,
+      { id: 79, home: '1A', away: '3CEFHI', date: soon, messageId: null, location: 'Stadium' },
+    ];
+
+    const stat = (points, gd) => ({ played: 3, won: 0, drawn: 0, lost: 0, for: Math.max(gd, 0), against: Math.max(-gd, 0), goalDifference: gd, points });
+    const groups = Object.fromEntries('abcdefghijkl'.split('').map((group, index) => [group, {
+      [`${group.toUpperCase()}1`]: stat(9, 6),
+      [`${group.toUpperCase()}2`]: stat(6, 3),
+      [`${group.toUpperCase()}3`]: stat(index < 8 ? 3 : 0, index < 8 ? 1 : -4),
+      [`${group.toUpperCase()}4`]: stat(0, -6),
+    }]));
+    groups.a = { Brazil: stat(9, 6), Argentina: stat(6, 3), A3: stat(3, 1), A4: stat(0, -6) };
+    groups.h = { H1: stat(9, 6), H2: stat(6, 3), AnnexTeam: stat(3, 1), H4: stat(0, -6) };
+
+    firebaseMock.readTournamentData.mockImplementation((path) => {
+      if (path === 'groups') return Promise.resolve(groups);
+      return Promise.resolve(allMatches);
+    });
+    firebaseMock.readTournamentConfig.mockResolvedValue({ channelId: 'ch1', name: 'WC' });
+    firebaseMock.updateMatch.mockResolvedValue();
+
+    await onTick();
+    expect(send).toHaveBeenCalled();
+    expect(firebaseMock.updateMatch).toHaveBeenCalledWith(78, { home: 'Brazil', away: 'AnnexTeam' });
+    expect(firebaseMock.updateMatch).toHaveBeenCalledWith(78, expect.objectContaining({ messageId: 'annexMsg' }));
+  });
+
+  test('does not post round-of-32 match when group order still needs manual tie-breaker', async () => {
+    const getOnTick = captureOnTick();
+    const send = jest.fn().mockResolvedValue({ id: 'blockedMsg' });
+    const channel = { send, messages: undefined };
+    const client = makeClient(channel);
+    matchPostJob(client);
+    const onTick = getOnTick();
+
+    const soon = new Date(Date.now() + 60_000).toISOString();
+    const groupMatches = Array.from({ length: 72 }, (_, i) => ({
+      id: i + 1,
+      date: '2026-06-01T00:00:00Z',
+      isCalculated: true,
+      messageId: `group-${i + 1}`,
+    }));
+    const allMatches = [
+      ...groupMatches,
+      { id: 73, home: '1A', away: '2B', date: soon, messageId: null, location: 'Stadium' },
+    ];
+    const stat = (points, gd, gf) => ({ played: 3, won: 0, drawn: 0, lost: 0, for: gf, against: gf - gd, goalDifference: gd, points });
+    const groups = {
+      a: {
+        Brazil: stat(7, 3, 5),
+        Argentina: stat(7, 3, 5),
+        Croatia: stat(3, -1, 2),
+        Japan: stat(0, -5, 1),
+      },
+      b: {
+        France: stat(9, 6, 8),
+        Spain: stat(6, 2, 4),
+        Morocco: stat(3, -2, 2),
+        Canada: stat(0, -6, 1),
+      },
+    };
+
+    firebaseMock.readTournamentData.mockImplementation((path) => {
+      if (path === 'groups') return Promise.resolve(groups);
+      return Promise.resolve(allMatches);
+    });
+    firebaseMock.readTournamentConfig.mockResolvedValue({ channelId: 'ch1', name: 'WC' });
+
+    await onTick();
+
+    expect(send).not.toHaveBeenCalled();
+    expect(firebaseMock.updateMatch).not.toHaveBeenCalledWith(72, expect.objectContaining({ messageId: 'blockedMsg' }));
+  });
+
+  test('does not post round-of-32 match when best third-place cutoff needs manual tie-breaker', async () => {
+    const getOnTick = captureOnTick();
+    const send = jest.fn().mockResolvedValue({ id: 'blockedThirdMsg' });
+    const channel = { send, messages: undefined };
+    const client = makeClient(channel);
+    matchPostJob(client);
+    const onTick = getOnTick();
+
+    const soon = new Date(Date.now() + 60_000).toISOString();
+    const groupMatches = Array.from({ length: 72 }, (_, i) => ({
+      id: i + 1,
+      date: '2026-06-01T00:00:00Z',
+      isCalculated: true,
+      messageId: `group-${i + 1}`,
+    }));
+    const allMatches = [
+      ...groupMatches,
+      { id: 79, home: '1A', away: '3CEFHI', date: soon, messageId: null, location: 'Stadium' },
+    ];
+    const stat = (points, gd, gf) => ({ played: 3, won: 0, drawn: 0, lost: 0, for: gf, against: gf - gd, goalDifference: gd, points });
+    const groups = Object.fromEntries('abcdefghijkl'.split('').map((group, index) => [group, {
+      [`${group.toUpperCase()}1`]: stat(9, 6, 8),
+      [`${group.toUpperCase()}2`]: stat(6, 3, 5),
+      [`${group.toUpperCase()}3`]: stat(index < 7 ? 4 : index < 9 ? 3 : 1, index < 7 ? 1 : index < 9 ? 0 : -3, index < 7 ? 4 : index < 9 ? 3 : 1),
+      [`${group.toUpperCase()}4`]: stat(0, -6, 1),
+    }]));
+
+    firebaseMock.readTournamentData.mockImplementation((path) => {
+      if (path === 'groups') return Promise.resolve(groups);
+      return Promise.resolve(allMatches);
+    });
+    firebaseMock.readTournamentConfig.mockResolvedValue({ channelId: 'ch1', name: 'WC' });
+
+    await onTick();
+
+    expect(send).not.toHaveBeenCalled();
+    expect(firebaseMock.updateMatch).not.toHaveBeenCalledWith(78, expect.objectContaining({ messageId: 'blockedThirdMsg' }));
+  });
+
+  test('posts round-of-32 match when third-place cutoff tie has manual order', async () => {
+    const getOnTick = captureOnTick();
+    const send = jest.fn().mockResolvedValue({ id: 'manualThirdMsg' });
+    const channel = { send, messages: undefined };
+    const client = makeClient(channel);
+    matchPostJob(client);
+    const onTick = getOnTick();
+
+    const soon = new Date(Date.now() + 60_000).toISOString();
+    const groupMatches = Array.from({ length: 72 }, (_, i) => ({
+      id: i + 1,
+      date: '2026-06-01T00:00:00Z',
+      isCalculated: true,
+      messageId: `group-${i + 1}`,
+    }));
+    const allMatches = [
+      ...groupMatches,
+      { id: 79, home: '1A', away: '3CEFHI', date: soon, messageId: null, location: 'Stadium' },
+    ];
+    const stat = (points, gd, gf, thirdPlaceManualRank) => ({
+      played: 3,
+      won: 0,
+      drawn: 0,
+      lost: 0,
+      for: gf,
+      against: gf - gd,
+      goalDifference: gd,
+      points,
+      ...(thirdPlaceManualRank && { thirdPlaceManualRank }),
+    });
+    const groups = Object.fromEntries('abcdefghijkl'.split('').map((group, index) => [group, {
+      [`${group.toUpperCase()}1`]: stat(9, 6, 8),
+      [`${group.toUpperCase()}2`]: stat(6, 3, 5),
+      [`${group.toUpperCase()}3`]: stat(
+        index < 7 ? 4 : index < 9 ? 3 : 1,
+        index < 7 ? 1 : index < 9 ? 0 : -3,
+        index < 7 ? 4 : index < 9 ? 3 : 1,
+        index === 7 ? 8 : index === 8 ? 9 : undefined,
+      ),
+      [`${group.toUpperCase()}4`]: stat(0, -6, 1),
+    }]));
+    groups.a = {
+      Brazil: stat(9, 6, 8),
+      Argentina: stat(6, 3, 5),
+      A3: stat(4, 1, 4),
+      A4: stat(0, -6, 1),
+    };
+    groups.h = {
+      H1: stat(9, 6, 8),
+      H2: stat(6, 3, 5),
+      AnnexTeam: stat(3, 0, 3, 8),
+      H4: stat(0, -6, 1),
+    };
+    groups.i = {
+      I1: stat(9, 6, 8),
+      I2: stat(6, 3, 5),
+      I3: stat(3, 0, 3, 9),
+      I4: stat(0, -6, 1),
+    };
+
+    firebaseMock.readTournamentData.mockImplementation((path) => {
+      if (path === 'groups') return Promise.resolve(groups);
+      return Promise.resolve(allMatches);
+    });
+    firebaseMock.readTournamentConfig.mockResolvedValue({ channelId: 'ch1', name: 'WC' });
+    firebaseMock.updateMatch.mockResolvedValue();
+
+    await onTick();
+
+    expect(send).toHaveBeenCalled();
+    expect(firebaseMock.updateMatch).toHaveBeenCalledWith(78, { home: 'Brazil', away: 'AnnexTeam' });
+    expect(firebaseMock.updateMatch).toHaveBeenCalledWith(78, expect.objectContaining({ messageId: 'manualThirdMsg' }));
   });
 });

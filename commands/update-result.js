@@ -1,6 +1,6 @@
 import { SlashCommandBuilder, EmbedBuilder, MessageFlags } from 'discord.js';
-import { updateMatchResult, readPlayers, readMatchVotes, readTournamentData, readCurses } from '../utils/firebase.js';
-import { calculateMatches, updateGroupStandings, CURSE_PTS } from '../utils/football.js';
+import { updateMatchResult, updateMatch, readPlayers, readMatchVotes, readTournamentData, readCurses } from '../utils/firebase.js';
+import { calculateMatches, updateGroupStandings, resolveAndAnnounceKnockouts, CURSE_PTS } from '../utils/football.js';
 import { getWinner, VND_FORMATTER } from '../utils/helper.js';
 import { withErrorHandler } from '../utils/command.js';
 import { pickLine } from '../utils/flavor.js';
@@ -21,7 +21,14 @@ export const data = new SlashCommandBuilder()
     .setDescription('Bàn đội khách')
     .setMinValue(0)
     .setMaxValue(99)
-    .setRequired(true));
+    .setRequired(true))
+  .addStringOption(option => option.setName('advancing-team')
+    .setDescription('Knockout hoà sau 90 phút: đội đi tiếp')
+    .addChoices(
+      { name: 'Đội nhà đi tiếp', value: 'home' },
+      { name: 'Đội khách đi tiếp', value: 'away' },
+    )
+    .setRequired(false));
 
 const ALLOWED_USERS = new Set((process.env.AUDITED_USERS || '').split(',').filter(Boolean));
 
@@ -36,9 +43,14 @@ export const execute = withErrorHandler(async (interaction) => {
   const matchId = interaction.options.get('match-id').value - 1;
   const homeScore = interaction.options.get('home-score').value;
   const awayScore = interaction.options.get('away-score').value;
+  const advancingSide = interaction.options.get('advancing-team')?.value;
 
   const allMatches = await readTournamentData('matches');
   const matchData = allMatches?.[matchId];
+  const isKnockout = matchData?.id > 72;
+  const selectedAdvancingTeam = isKnockout && homeScore === awayScore && advancingSide
+    ? matchData?.[advancingSide]
+    : null;
   if (matchData && !matchData.messageId) {
     const embed = new EmbedBuilder()
       .setTitle('⚠️  Trận chưa được đăng')
@@ -65,9 +77,63 @@ export const execute = withErrorHandler(async (interaction) => {
     }
   }
 
-  const result = await updateMatchResult(matchId, homeScore, awayScore);
+  if (advancingSide && !isKnockout) {
+    const embed = new EmbedBuilder()
+      .setTitle('⚠️  Không cần đội đi tiếp')
+      .setDescription(`Trận \`#${matchId + 1}\` là vòng bảng. Không được chọn \`advancing-team\`.`)
+      .setColor(0xFEE75C)
+      .setTimestamp();
+    await interaction.editReply({ embeds: [embed] });
+    return;
+  }
+
+  if (isKnockout && homeScore !== awayScore && advancingSide) {
+    const embed = new EmbedBuilder()
+      .setTitle('⚠️  Không cần đội đi tiếp')
+      .setDescription(`Trận \`#${matchId + 1}\` đã có đội thắng sau 90 phút. Chỉ chọn \`advancing-team\` khi tỉ số hoà.`)
+      .setColor(0xFEE75C)
+      .setTimestamp();
+    await interaction.editReply({ embeds: [embed] });
+    return;
+  }
+
+  if (isKnockout && homeScore === awayScore && !advancingSide) {
+    const embed = new EmbedBuilder()
+      .setTitle('⚠️  Cần đội đi tiếp')
+      .setDescription(`Trận \`#${matchId + 1}\` hoà sau 90 phút. Chọn \`advancing-team\` để bracket biết đội nào đi tiếp.`)
+      .setColor(0xFEE75C)
+      .setTimestamp();
+    await interaction.editReply({ embeds: [embed] });
+    return;
+  }
+
+  const result = await updateMatchResult(
+    matchId,
+    homeScore,
+    awayScore,
+    selectedAdvancingTeam ? { advancingTeam: selectedAdvancingTeam } : {},
+  );
 
   if (!result.success) {
+    if (
+      result.error === 'already_exists' &&
+      selectedAdvancingTeam &&
+      result.match?.result?.home === result.match?.result?.away &&
+      !result.match.advancingTeam
+    ) {
+      await updateMatch(matchId, { advancingTeam: selectedAdvancingTeam });
+      const embed = new EmbedBuilder()
+        .setTitle('✅  Đã cập nhật đội đi tiếp')
+        .setDescription(`Trận \`#${matchId + 1}\` đã có tỉ số hoà. Đã bổ sung đội đi tiếp: **${selectedAdvancingTeam.toUpperCase()}**.`)
+        .setColor(0x57F287)
+        .setTimestamp();
+      await interaction.editReply({ embeds: [embed] });
+
+      const freshMatches = await readTournamentData('matches');
+      await resolveAndAnnounceKnockouts(interaction.client, freshMatches || allMatches);
+      return;
+    }
+
     const embed = new EmbedBuilder().setTimestamp();
 
     if (result.error === 'not_found') {
@@ -88,6 +154,8 @@ export const execute = withErrorHandler(async (interaction) => {
   }
 
   const m = result.match;
+  const advancingTeam = selectedAdvancingTeam;
+
   const embed = new EmbedBuilder()
     .setTitle('✅  Đã cập nhật kết quả')
     .setDescription(`**${m.home.toUpperCase()}** ${homeScore} - ${awayScore} **${m.away.toUpperCase()}**`)
@@ -105,9 +173,12 @@ export const execute = withErrorHandler(async (interaction) => {
     ...m,
     hasResult: true,
     result: { home: homeScore, away: awayScore },
+    ...(advancingTeam && { advancingTeam }),
   };
-  await updateGroupStandings(updatedMatch);
+  await updateGroupStandings(updatedMatch, interaction.client);
   const matchDeltas = await calculateMatches([updatedMatch], interaction.client);
+  const freshMatches = await readTournamentData('matches');
+  await resolveAndAnnounceKnockouts(interaction.client, freshMatches || allMatches);
   logger.info(`Immediate calculation triggered for match ${matchId + 1}`);
 
   await postMatchBreakdown(interaction, updatedMatch, matchDeltas?.[updatedMatch.id]);
@@ -129,7 +200,6 @@ async function postMatchBreakdown(interaction, match, deltas) {
       }))
       .sort((a, b) => b.delta - a.delta);
 
-    const winner = getWinner(match);
     const allWin = entries.every((e) => e.isWinner);
     const allLose = entries.every((e) => !e.isWinner);
 

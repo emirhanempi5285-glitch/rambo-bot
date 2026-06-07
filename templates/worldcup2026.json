@@ -17,7 +17,7 @@
         "goalDifference": 0,
         "points": 0
       },
-      "south korea": {
+      "south africa": {
         "rank": 0,
         "played": 0,
         "won": 0,
@@ -28,7 +28,7 @@
         "goalDifference": 0,
         "points": 0
       },
-      "south africa": {
+      "korea republic": {
         "rank": 0,
         "played": 0,
         "won": 0,
@@ -63,7 +63,7 @@
         "goalDifference": 0,
         "points": 0
       },
-      "switzerland": {
+      "bosnia and herzegovina": {
         "rank": 0,
         "played": 0,
         "won": 0,
@@ -85,7 +85,7 @@
         "goalDifference": 0,
         "points": 0
       },
-      "bosnia and herzegovina": {
+      "switzerland": {
         "rank": 0,
         "played": 0,
         "won": 0,
@@ -120,7 +120,7 @@
         "goalDifference": 0,
         "points": 0
       },
-      "scotland": {
+      "haiti": {
         "rank": 0,
         "played": 0,
         "won": 0,
@@ -131,7 +131,7 @@
         "goalDifference": 0,
         "points": 0
       },
-      "haiti": {
+      "scotland": {
         "rank": 0,
         "played": 0,
         "won": 0,
@@ -155,17 +155,6 @@
         "goalDifference": 0,
         "points": 0
       },
-      "australia": {
-        "rank": 0,
-        "played": 0,
-        "won": 0,
-        "drawn": 0,
-        "lost": 0,
-        "for": 0,
-        "against": 0,
-        "goalDifference": 0,
-        "points": 0
-      },
       "paraguay": {
         "rank": 0,
         "played": 0,
@@ -177,7 +166,18 @@
         "goalDifference": 0,
         "points": 0
       },
-      "turkey": {
+      "australia": {
+        "rank": 0,
+        "played": 0,
+        "won": 0,
+        "drawn": 0,
+        "lost": 0,
+        "for": 0,
+        "against": 0,
+        "goalDifference": 0,
+        "points": 0
+      },
+      "turkiye": {
         "rank": 0,
         "played": 0,
         "won": 0,
@@ -201,29 +201,29 @@
         "goalDifference": 0,
         "points": 0
       },
-      "ecuador": {
-        "rank": 0,
-        "played": 0,
-        "won": 0,
-        "drawn": 0,
-        "lost": 0,
-        "for": 0,
-        "against": 0,
-        "goalDifference": 0,
-        "points": 0
-      },
-      "ivory coast": {
-        "rank": 0,
-        "played": 0,
-        "won": 0,
-        "drawn": 0,
-        "lost": 0,
-        "for": 0,
-        "against": 0,
-        "goalDifference": 0,
-        "points": 0
-      },
       "curacao": {
+        "rank": 0,
+        "played": 0,
+        "won": 0,
+        "drawn": 0,
+        "lost": 0,
+        "for": 0,
+        "against": 0,
+        "goalDifference": 0,
+        "points": 0
+      },
+      "cote d'ivoire": {
+        "rank": 0,
+        "played": 0,
+        "won": 0,
+        "drawn": 0,
+        "lost": 0,
+        "for": 0,
+        "against": 0,
+        "goalDifference": 0,
+        "points": 0
+      },
+      "ecuador": {
         "rank": 0,
         "played": 0,
         "won": 0,
@@ -258,7 +258,7 @@
         "goalDifference": 0,
         "points": 0
       },
-      "tunisia": {
+      "sweden": {
         "rank": 0,
         "played": 0,
         "won": 0,
@@ -269,7 +269,7 @@
         "goalDifference": 0,
         "points": 0
       },
-      "sweden": {
+      "tunisia": {
         "rank": 0,
         "played": 0,
         "won": 0,
@@ -293,7 +293,7 @@
         "goalDifference": 0,
         "points": 0
       },
-      "iran": {
+      "egypt": {
         "rank": 0,
         "played": 0,
         "won": 0,
@@ -304,7 +304,7 @@
         "goalDifference": 0,
         "points": 0
       },
-      "egypt": {
+      "ir iran": {
         "rank": 0,
         "played": 0,
         "won": 0,
@@ -339,7 +339,7 @@
         "goalDifference": 0,
         "points": 0
       },
-      "uruguay": {
+      "cabo verde": {
         "rank": 0,
         "played": 0,
         "won": 0,
@@ -361,7 +361,7 @@
         "goalDifference": 0,
         "points": 0
       },
-      "cape verde": {
+      "uruguay": {
         "rank": 0,
         "played": 0,
         "won": 0,
@@ -396,7 +396,7 @@
         "goalDifference": 0,
         "points": 0
       },
-      "norway": {
+      "iraq": {
         "rank": 0,
         "played": 0,
         "won": 0,
@@ -407,7 +407,7 @@
         "goalDifference": 0,
         "points": 0
       },
-      "iraq": {
+      "norway": {
         "rank": 0,
         "played": 0,
         "won": 0,
@@ -431,7 +431,7 @@
         "goalDifference": 0,
         "points": 0
       },
-      "austria": {
+      "algeria": {
         "rank": 0,
         "played": 0,
         "won": 0,
@@ -442,7 +442,7 @@
         "goalDifference": 0,
         "points": 0
       },
-      "algeria": {
+      "austria": {
         "rank": 0,
         "played": 0,
         "won": 0,
@@ -477,7 +477,7 @@
         "goalDifference": 0,
         "points": 0
       },
-      "colombia": {
+      "congo dr": {
         "rank": 0,
         "played": 0,
         "won": 0,
@@ -499,7 +499,7 @@
         "goalDifference": 0,
         "points": 0
       },
-      "dr congo": {
+      "colombia": {
         "rank": 0,
         "played": 0,
         "won": 0,
@@ -534,7 +534,7 @@
         "goalDifference": 0,
         "points": 0
       },
-      "panama": {
+      "ghana": {
         "rank": 0,
         "played": 0,
         "won": 0,
@@ -545,7 +545,7 @@
         "goalDifference": 0,
         "points": 0
       },
-      "ghana": {
+      "panama": {
         "rank": 0,
         "played": 0,
         "won": 0,
@@ -581,7 +581,7 @@
       "isCalculated": false,
       "groupUpdated": false,
       "date": "2026-06-12T02:00:00Z",
-      "home": "south korea",
+      "home": "korea republic",
       "away": "czechia",
       "location": "Estadio Akron, Guadalajara",
       "result": {
@@ -672,7 +672,7 @@
       "groupUpdated": false,
       "date": "2026-06-14T04:00:00Z",
       "home": "australia",
-      "away": "turkey",
+      "away": "turkiye",
       "location": "BC Place, Vancouver",
       "result": {
         "home": 0,
@@ -686,7 +686,7 @@
       "isCalculated": false,
       "groupUpdated": false,
       "date": "2026-06-14T23:00:00Z",
-      "home": "ivory coast",
+      "home": "cote d'ivoire",
       "away": "ecuador",
       "location": "Lincoln Financial Field, Philadelphia",
       "result": {
@@ -762,7 +762,7 @@
       "groupUpdated": false,
       "date": "2026-06-15T16:00:00Z",
       "home": "spain",
-      "away": "cape verde",
+      "away": "cabo verde",
       "location": "Mercedes-Benz Stadium, Atlanta",
       "result": {
         "home": 0,
@@ -776,7 +776,7 @@
       "isCalculated": false,
       "groupUpdated": false,
       "date": "2026-06-16T01:00:00Z",
-      "home": "iran",
+      "home": "ir iran",
       "away": "new zealand",
       "location": "SoFi Stadium, Los Angeles",
       "result": {
@@ -897,7 +897,7 @@
       "groupUpdated": false,
       "date": "2026-06-17T17:00:00Z",
       "home": "portugal",
-      "away": "dr congo",
+      "away": "congo dr",
       "location": "NRG Stadium, Houston",
       "result": {
         "home": 0,
@@ -972,7 +972,7 @@
       "groupUpdated": false,
       "date": "2026-06-19T01:00:00Z",
       "home": "mexico",
-      "away": "south korea",
+      "away": "korea republic",
       "location": "Estadio Akron, Guadalajara",
       "result": {
         "home": 0,
@@ -1015,7 +1015,7 @@
       "hasResult": false,
       "isCalculated": false,
       "groupUpdated": false,
-      "date": "2026-06-20T01:00:00Z",
+      "date": "2026-06-20T00:30:00Z",
       "home": "brazil",
       "away": "haiti",
       "location": "Lincoln Financial Field, Philadelphia",
@@ -1030,8 +1030,8 @@
       "hasResult": false,
       "isCalculated": false,
       "groupUpdated": false,
-      "date": "2026-06-20T04:00:00Z",
-      "home": "turkey",
+      "date": "2026-06-20T03:00:00Z",
+      "home": "turkiye",
       "away": "paraguay",
       "location": "Levi's Stadium, San Francisco Bay Area",
       "result": {
@@ -1047,7 +1047,7 @@
       "groupUpdated": false,
       "date": "2026-06-20T20:00:00Z",
       "home": "germany",
-      "away": "ivory coast",
+      "away": "cote d'ivoire",
       "location": "BMO Field, Toronto",
       "result": {
         "home": 0,
@@ -1122,7 +1122,7 @@
       "groupUpdated": false,
       "date": "2026-06-21T19:00:00Z",
       "home": "belgium",
-      "away": "iran",
+      "away": "ir iran",
       "location": "SoFi Stadium, Los Angeles",
       "result": {
         "home": 0,
@@ -1137,7 +1137,7 @@
       "groupUpdated": false,
       "date": "2026-06-21T22:00:00Z",
       "home": "uruguay",
-      "away": "cape verde",
+      "away": "cabo verde",
       "location": "Hard Rock Stadium, Miami",
       "result": {
         "home": 0,
@@ -1272,7 +1272,7 @@
       "groupUpdated": false,
       "date": "2026-06-24T02:00:00Z",
       "home": "colombia",
-      "away": "dr congo",
+      "away": "congo dr",
       "location": "Estadio Akron, Guadalajara",
       "result": {
         "home": 0,
@@ -1362,7 +1362,7 @@
       "groupUpdated": false,
       "date": "2026-06-25T01:00:00Z",
       "home": "south africa",
-      "away": "south korea",
+      "away": "korea republic",
       "location": "Estadio BBVA, Monterrey",
       "result": {
         "home": 0,
@@ -1392,7 +1392,7 @@
       "groupUpdated": false,
       "date": "2026-06-25T20:00:00Z",
       "home": "curacao",
-      "away": "ivory coast",
+      "away": "cote d'ivoire",
       "location": "Lincoln Financial Field, Philadelphia",
       "result": {
         "home": 0,
@@ -1436,7 +1436,7 @@
       "isCalculated": false,
       "groupUpdated": false,
       "date": "2026-06-26T02:00:00Z",
-      "home": "turkey",
+      "home": "turkiye",
       "away": "usa",
       "location": "SoFi Stadium, Los Angeles",
       "result": {
@@ -1497,7 +1497,7 @@
       "groupUpdated": false,
       "date": "2026-06-27T03:00:00Z",
       "home": "egypt",
-      "away": "iran",
+      "away": "ir iran",
       "location": "Lumen Field, Seattle",
       "result": {
         "home": 0,
@@ -1526,7 +1526,7 @@
       "isCalculated": false,
       "groupUpdated": false,
       "date": "2026-06-27T00:00:00Z",
-      "home": "cape verde",
+      "home": "cabo verde",
       "away": "saudi arabia",
       "location": "NRG Stadium, Houston",
       "result": {
@@ -1631,7 +1631,7 @@
       "isCalculated": false,
       "groupUpdated": false,
       "date": "2026-06-27T23:30:00Z",
-      "home": "dr congo",
+      "home": "congo dr",
       "away": "uzbekistan",
       "location": "Mercedes-Benz Stadium, Atlanta",
       "result": {
@@ -1662,7 +1662,7 @@
       "groupUpdated": false,
       "date": "2026-06-29T20:30:00Z",
       "home": "1E",
-      "away": "3rd",
+      "away": "3ABCDF",
       "location": "Gillette Stadium, Boston",
       "result": {
         "home": 0,
@@ -1707,7 +1707,7 @@
       "groupUpdated": false,
       "date": "2026-06-30T21:00:00Z",
       "home": "1I",
-      "away": "3rd",
+      "away": "3CDFGH",
       "location": "MetLife Stadium, East Rutherford",
       "result": {
         "home": 0,
@@ -1737,7 +1737,7 @@
       "groupUpdated": false,
       "date": "2026-07-01T01:00:00Z",
       "home": "1A",
-      "away": "3rd",
+      "away": "3CEFHI",
       "location": "Estadio Azteca, Mexico City",
       "result": {
         "home": 0,
@@ -1752,7 +1752,7 @@
       "groupUpdated": false,
       "date": "2026-07-01T16:00:00Z",
       "home": "1L",
-      "away": "3rd",
+      "away": "3EHIJK",
       "location": "Mercedes-Benz Stadium, Atlanta",
       "result": {
         "home": 0,
@@ -1767,7 +1767,7 @@
       "groupUpdated": false,
       "date": "2026-07-02T00:00:00Z",
       "home": "1D",
-      "away": "3rd",
+      "away": "3BEFIJ",
       "location": "Levi's Stadium, San Francisco Bay Area",
       "result": {
         "home": 0,
@@ -1782,7 +1782,7 @@
       "groupUpdated": false,
       "date": "2026-07-01T20:00:00Z",
       "home": "1G",
-      "away": "3rd",
+      "away": "3AEHIJ",
       "location": "Lumen Field, Seattle",
       "result": {
         "home": 0,
@@ -1827,7 +1827,7 @@
       "groupUpdated": false,
       "date": "2026-07-03T03:00:00Z",
       "home": "1B",
-      "away": "3rd",
+      "away": "3EFGIJ",
       "location": "BC Place, Vancouver",
       "result": {
         "home": 0,
@@ -1840,10 +1840,10 @@
       "hasResult": false,
       "isCalculated": false,
       "groupUpdated": false,
-      "date": "2026-07-03T22:00:00Z",
+      "date": "2026-07-03T18:00:00Z",
       "home": "2D",
       "away": "2G",
-      "location": "Hard Rock Stadium, Miami",
+      "location": "AT&T Stadium, Dallas",
       "result": {
         "home": 0,
         "away": 0
@@ -1857,7 +1857,7 @@
       "groupUpdated": false,
       "date": "2026-07-04T01:30:00Z",
       "home": "1K",
-      "away": "3rd",
+      "away": "3DEIJL",
       "location": "Arrowhead Stadium, Kansas City",
       "result": {
         "home": 0,
@@ -1870,10 +1870,10 @@
       "hasResult": false,
       "isCalculated": false,
       "groupUpdated": false,
-      "date": "2026-07-03T18:00:00Z",
+      "date": "2026-07-03T22:00:00Z",
       "home": "1J",
       "away": "2H",
-      "location": "AT&T Stadium, Dallas",
+      "location": "Hard Rock Stadium, Miami",
       "result": {
         "home": 0,
         "away": 0

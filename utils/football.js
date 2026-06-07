@@ -1,6 +1,6 @@
 import logger from './logger.js';
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } from 'discord.js';
-import { readTournamentData, readTournamentConfig, updateMatch, updatePlayers, readMatchVotes, readAllVotes, readPlayers, readPlayerWagers, readCurses, readAllBadges, updateGroupTeam, saveMatchRandomPicks } from './firebase.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, StringSelectMenuBuilder } from 'discord.js';
+import { readTournamentData, readTournamentConfig, updateMatch, readMatchVotes, readAllVotes, readPlayers, readPlayerWagers, readCurses, readAllBadges, finalizeGroupStandingsUpdate, finalizeMatchCalculations } from './firebase.js';
 import { getWinner, getMatchDay, getMatchVotes } from './helper.js';
 import { checkAndAwardBadges } from './badges.js';
 import { getChannelId, getTournamentName } from './command.js';
@@ -27,10 +27,113 @@ const MATCH_POST_BEFORE_MS = (parseInt(process.env.MATCH_POST_BEFORE_MINS) || 72
 const VOTE_REMINDER_BEFORE_MS = (parseInt(process.env.VOTE_REMINDER_BEFORE_MINS) || 30) * 60 * 1000;
 const RESULT_REMINDER_AFTER_MS = 3 * 60 * 60 * 1000;
 
-const BRACKET_CODE_RE = /^([WL])(\d+)$|^(\d)([A-L])$|^3rd$/i;
+const BRACKET_CODE_RE = /^([WL])(\d+)$|^([1-3])([A-L])$|^3(?:rd|[A-L]+)$/i;
 const FIRST_PLAYOFF_ID = 73;
 const LAST_GROUP_ID = 72;
 const R32_MATCH_IDS = Array.from({ length: 16 }, (_, i) => FIRST_PLAYOFF_ID + i);
+const THIRD_PLACE_COLUMNS = ['1A', '1B', '1D', '1E', '1G', '1I', '1K', '1L'];
+const THIRD_PLACE_ANNEX_C = [
+  'EJIFHGLK', 'HGIDJFLK', 'EJIDHGLK', 'EJIDHFLK', 'EGIDJFLK',
+  'EGJDHFLK', 'EGIDHFLK', 'EGJDHFLI', 'EGJDHFIK', 'HGICJFLK',
+  'EJICHGLK', 'EJICHFLK', 'EGICJFLK', 'EGJCHFLK', 'EGICHFLK',
+  'EGJCHFLI', 'EGJCHFIK', 'HGICJDLK', 'CJIDHFLK', 'CGIDJFLK',
+  'CGJDHFLK', 'CGIDHFLK', 'CGJDHFLI', 'CGJDHFIK', 'EJICHDLK',
+  'EGICJDLK', 'EGJCHDLK', 'EGICHDLK', 'EGJCHDLI', 'EGJCHDIK',
+  'CJEDIFLK', 'CJEDHFLK', 'CEIDHFLK', 'CJEDHFLI', 'CJEDHFIK',
+  'CGEDJFLK', 'CGEDIFLK', 'CGEDJFLI', 'CGEDJFIK', 'CGEDHFLK',
+  'CGJDHFLE', 'CGJDHFEK', 'CGEDHFLI', 'CGEDHFIK', 'CGJDHFEI',
+  'HJBFIGLK', 'EJIBHGLK', 'EJBFIHLK', 'EJBFIGLK', 'EJBFHGLK',
+  'EGBFIHLK', 'EJBFHGLI', 'EJBFHGIK', 'HJBDIGLK', 'HJBDIFLK',
+  'IGBDJFLK', 'HGBDJFLK', 'HGBDIFLK', 'HGBDJFLI', 'HGBDJFIK',
+  'EJBDIHLK', 'EJBDIGLK', 'EJBDHGLK', 'EGBDIHLK', 'EJBDHGLI',
+  'EJBDHGIK', 'EJBDIFLK', 'EJBDHFLK', 'EIBDHFLK', 'EJBDHFLI',
+  'EJBDHFIK', 'EGBDJFLK', 'EGBDIFLK', 'EGBDJFLI', 'EGBDJFIK',
+  'EGBDHFLK', 'HGBDJFLE', 'HGBDJFEK', 'EGBDHFLI', 'EGBDHFIK',
+  'HGBDJFEI', 'HJBCIGLK', 'HJBCIFLK', 'IGBCJFLK', 'HGBCJFLK',
+  'HGBCIFLK', 'HGBCJFLI', 'HGBCJFIK', 'EJBCIHLK', 'EJBCIGLK',
+  'EJBCHGLK', 'EGBCIHLK', 'EJBCHGLI', 'EJBCHGIK', 'EJBCIFLK',
+  'EJBCHFLK', 'EIBCHFLK', 'EJBCHFLI', 'EJBCHFIK', 'EGBCJFLK',
+  'EGBCIFLK', 'EGBCJFLI', 'EGBCJFIK', 'EGBCHFLK', 'HGBCJFLE',
+  'HGBCJFEK', 'EGBCHFLI', 'EGBCHFIK', 'HGBCJFEI', 'HJBCIDLK',
+  'IGBCJDLK', 'HGBCJDLK', 'HGBCIDLK', 'HGBCJDLI', 'HGBCJDIK',
+  'CJBDIFLK', 'CJBDHFLK', 'CIBDHFLK', 'CJBDHFLI', 'CJBDHFIK',
+  'CGBDJFLK', 'CGBDIFLK', 'CGBDJFLI', 'CGBDJFIK', 'CGBDHFLK',
+  'CGBDHFLJ', 'HGBCJFDK', 'CGBDHFLI', 'CGBDHFIK', 'HGBCJFDI',
+  'EJBCIDLK', 'EJBCHDLK', 'EIBCHDLK', 'EJBCHDLI', 'EJBCHDIK',
+  'EGBCJDLK', 'EGBCIDLK', 'EGBCJDLI', 'EGBCJDIK', 'EGBCHDLK',
+  'HGBCJDLE', 'HGBCJDEK', 'EGBCHDLI', 'EGBCHDIK', 'HGBCJDEI',
+  'CJBDEFLK', 'CEBDIFLK', 'CJBDEFLI', 'CJBDEFIK', 'CEBDHFLK',
+  'CJBDHFLE', 'CJBDHFEK', 'CEBDHFLI', 'CEBDHFIK', 'CJBDHFEI',
+  'CGBDEFLK', 'CGBDJFLE', 'CGBDJFEK', 'CGBDEFLI', 'CGBDEFIK',
+  'CGBDJFEI', 'CGBDHFLE', 'CGBDHFEK', 'HGBCJFDE', 'CGBDHFEI',
+  'HJIFAGLK', 'EJIAHGLK', 'EJIFAHLK', 'EJIFAGLK', 'EGJFAHLK',
+  'EGIFAHLK', 'EGJFAHLI', 'EGJFAHIK', 'HJIDAGLK', 'HJIDAFLK',
+  'IGJDAFLK', 'HGJDAFLK', 'HGIDAFLK', 'HGJDAFLI', 'HGJDAFIK',
+  'EJIDAHLK', 'EJIDAGLK', 'EGJDAHLK', 'EGIDAHLK', 'EGJDAHLI',
+  'EGJDAHIK', 'EJIDAFLK', 'HJEDAFLK', 'HEIDAFLK', 'HJEDAFLI',
+  'HJEDAFIK', 'EGJDAFLK', 'EGIDAFLK', 'EGJDAFLI', 'EGJDAFIK',
+  'HGEDAFLK', 'HGJDAFLE', 'HGJDAFEK', 'HGEDAFLI', 'HGEDAFIK',
+  'HGJDAFEI', 'HJICAGLK', 'HJICAFLK', 'IGJCAFLK', 'HGJCAFLK',
+  'HGICAFLK', 'HGJCAFLI', 'HGJCAFIK', 'EJICAHLK', 'EJICAGLK',
+  'EGJCAHLK', 'EGICAHLK', 'EGJCAHLI', 'EGJCAHIK', 'EJICAFLK',
+  'HJECAFLK', 'HEICAFLK', 'HJECAFLI', 'HJECAFIK', 'EGJCAFLK',
+  'EGICAFLK', 'EGJCAFLI', 'EGJCAFIK', 'HGECAFLK', 'HGJCAFLE',
+  'HGJCAFEK', 'HGECAFLI', 'HGECAFIK', 'HGJCAFEI', 'HJICADLK',
+  'IGJCADLK', 'HGJCADLK', 'HGICADLK', 'HGJCADLI', 'HGJCADIK',
+  'CJIDAFLK', 'HJFCADLK', 'HFICADLK', 'HJFCADLI', 'HJFCADIK',
+  'CGJDAFLK', 'CGIDAFLK', 'CGJDAFLI', 'CGJDAFIK', 'HGFCADLK',
+  'CGJDAFLH', 'HGJCAFDK', 'HGFCADLI', 'HGFCADIK', 'HGJCAFDI',
+  'EJICADLK', 'HJECADLK', 'HEICADLK', 'HJECADLI', 'HJECADIK',
+  'EGJCADLK', 'EGICADLK', 'EGJCADLI', 'EGJCADIK', 'HGECADLK',
+  'HGJCADLE', 'HGJCADEK', 'HGECADLI', 'HGECADIK', 'HGJCADEI',
+  'CJEDAFLK', 'CEIDAFLK', 'CJEDAFLI', 'CJEDAFIK', 'HEFCADLK',
+  'HJFCADLE', 'HJECAFDK', 'HEFCADLI', 'HEFCADIK', 'HJECAFDI',
+  'CGEDAFLK', 'CGJDAFLE', 'CGJDAFEK', 'CGEDAFLI', 'CGEDAFIK',
+  'CGJDAFEI', 'HGFCADLE', 'HGECAFDK', 'HGJCAFDE', 'HGECAFDI',
+  'HJBAIGLK', 'HJBAIFLK', 'IJBFAGLK', 'HJBFAGLK', 'HGBAIFLK',
+  'HJBFAGLI', 'HJBFAGIK', 'EJBAIHLK', 'EJBAIGLK', 'EJBAHGLK',
+  'EGBAIHLK', 'EJBAHGLI', 'EJBAHGIK', 'EJBAIFLK', 'EJBFAHLK',
+  'EIBFAHLK', 'EJBFAHLI', 'EJBFAHIK', 'EJBFAGLK', 'EGBAIFLK',
+  'EJBFAGLI', 'EJBFAGIK', 'EGBFAHLK', 'HJBFAGLE', 'HJBFAGEK',
+  'EGBFAHLI', 'EGBFAHIK', 'HJBFAGEI', 'IJBDAHLK', 'IJBDAGLK',
+  'HJBDAGLK', 'IGBDAHLK', 'HJBDAGLI', 'HJBDAGIK', 'IJBDAFLK',
+  'HJBDAFLK', 'HIBDAFLK', 'HJBDAFLI', 'HJBDAFIK', 'FJBDAGLK',
+  'IGBDAFLK', 'FJBDAGLI', 'FJBDAGIK', 'HGBDAFLK', 'HGBDAFLJ',
+  'HGBDAFJK', 'HGBDAFLI', 'HGBDAFIK', 'HGBDAFIJ', 'EJBAIDLK',
+  'EJBDAHLK', 'EIBDAHLK', 'EJBDAHLI', 'EJBDAHIK', 'EJBDAGLK',
+  'EGBAIDLK', 'EJBDAGLI', 'EJBDAGIK', 'EGBDAHLK', 'HJBDAGLE',
+  'HJBDAGEK', 'EGBDAHLI', 'EGBDAHIK', 'HJBDAGEI', 'EJBDAFLK',
+  'EIBDAFLK', 'EJBDAFLI', 'EJBDAFIK', 'HEBDAFLK', 'HJBDAFLE',
+  'HJBDAFEK', 'HEBDAFLI', 'HEBDAFIK', 'HJBDAFEI', 'EGBDAFLK',
+  'EGBDAFLJ', 'EGBDAFJK', 'EGBDAFLI', 'EGBDAFIK', 'EGBDAFIJ',
+  'HGBDAFLE', 'HGBDAFEK', 'HGBDAFEJ', 'HGBDAFEI', 'IJBCAHLK',
+  'IJBCAGLK', 'HJBCAGLK', 'IGBCAHLK', 'HJBCAGLI', 'HJBCAGIK',
+  'IJBCAFLK', 'HJBCAFLK', 'HIBCAFLK', 'HJBCAFLI', 'HJBCAFIK',
+  'CJBFAGLK', 'IGBCAFLK', 'CJBFAGLI', 'CJBFAGIK', 'HGBCAFLK',
+  'HGBCAFLJ', 'HGBCAFJK', 'HGBCAFLI', 'HGBCAFIK', 'HGBCAFIJ',
+  'EJBAICLK', 'EJBCAHLK', 'EIBCAHLK', 'EJBCAHLI', 'EJBCAHIK',
+  'EJBCAGLK', 'EGBAICLK', 'EJBCAGLI', 'EJBCAGIK', 'EGBCAHLK',
+  'HJBCAGLE', 'HJBCAGEK', 'EGBCAHLI', 'EGBCAHIK', 'HJBCAGEI',
+  'EJBCAFLK', 'EIBCAFLK', 'EJBCAFLI', 'EJBCAFIK', 'HEBCAFLK',
+  'HJBCAFLE', 'HJBCAFEK', 'HEBCAFLI', 'HEBCAFIK', 'HJBCAFEI',
+  'EGBCAFLK', 'EGBCAFLJ', 'EGBCAFJK', 'EGBCAFLI', 'EGBCAFIK',
+  'EGBCAFIJ', 'HGBCAFLE', 'HGBCAFEK', 'HGBCAFEJ', 'HGBCAFEI',
+  'IJBCADLK', 'HJBCADLK', 'HIBCADLK', 'HJBCADLI', 'HJBCADIK',
+  'CJBDAGLK', 'IGBCADLK', 'CJBDAGLI', 'CJBDAGIK', 'HGBCADLK',
+  'HGBCADLJ', 'HGBCADJK', 'HGBCADLI', 'HGBCADIK', 'HGBCADIJ',
+  'CJBDAFLK', 'CIBDAFLK', 'CJBDAFLI', 'CJBDAFIK', 'HFBCADLK',
+  'CJBDAFLH', 'HJBCAFDK', 'HFBCADLI', 'HFBCADIK', 'HJBCAFDI',
+  'CGBDAFLK', 'CGBDAFLJ', 'CGBDAFJK', 'CGBDAFLI', 'CGBDAFIK',
+  'CGBDAFIJ', 'CGBDAFLH', 'HGBCAFDK', 'HGBCAFDJ', 'HGBCAFDI',
+  'EJBCADLK', 'EIBCADLK', 'EJBCADLI', 'EJBCADIK', 'HEBCADLK',
+  'HJBCADLE', 'HJBCADEK', 'HEBCADLI', 'HEBCADIK', 'HJBCADEI',
+  'EGBCADLK', 'EGBCADLJ', 'EGBCADJK', 'EGBCADLI', 'EGBCADIK',
+  'EGBCADIJ', 'HGBCADLE', 'HGBCADEK', 'HGBCADEJ', 'HGBCADEI',
+  'CEBDAFLK', 'CJBDAFLE', 'CJBDAFEK', 'CEBDAFLI', 'CEBDAFIK',
+  'CJBDAFEI', 'HFBCADLE', 'HEBCAFDK', 'HJBCAFDE', 'HEBCAFDI',
+  'CGBDAFLE', 'CGBDAFEK', 'CGBDAFEJ', 'CGBDAFEI', 'HGBCAFDE',
+];
+
 
 const KNOCKOUT_ROUNDS = [
   { name: 'Vòng 32', prerequisite: { min: 1, max: LAST_GROUP_ID }, targets: { min: 73, max: 88 } },
@@ -40,16 +143,34 @@ const KNOCKOUT_ROUNDS = [
   { name: 'Tranh 3 & Chung kết', prerequisite: { min: 101, max: 102 }, targets: { min: 103, max: 104 } },
 ];
 
+function manualRank(team) {
+  return Number.isFinite(team.manualRank) ? team.manualRank : Number.MAX_SAFE_INTEGER;
+}
+
+function thirdPlaceManualRank(team) {
+  return Number.isFinite(team.thirdPlaceManualRank) ? team.thirdPlaceManualRank : Number.MAX_SAFE_INTEGER;
+}
+
+function compareGroupTeams(a, b) {
+  return b.points - a.points ||
+    b.goalDifference - a.goalDifference ||
+    b.for - a.for ||
+    manualRank(a) - manualRank(b);
+}
+
+function compareThirdPlaceTeams(a, b) {
+  return b.points - a.points ||
+    b.goalDifference - a.goalDifference ||
+    b.for - a.for ||
+    thirdPlaceManualRank(a) - thirdPlaceManualRank(b);
+}
+
 function getGroupStandings(groups) {
   const standings = {};
   for (const [key, teams] of Object.entries(groups)) {
     standings[key] = Object.entries(teams)
       .map(([name, s]) => ({ name, ...s }))
-      .sort((a, b) =>
-        b.points - a.points ||
-        b.goalDifference - a.goalDifference ||
-        b.for - a.for
-      );
+      .sort(compareGroupTeams);
   }
   return standings;
 }
@@ -58,32 +179,310 @@ function getThirdPlaceRanking(standings) {
   return Object.entries(standings)
     .filter(([, teams]) => teams.length >= 3)
     .map(([group, teams]) => ({ group: group.toUpperCase(), ...teams[2] }))
-    .sort((a, b) =>
-      b.points - a.points ||
-      b.goalDifference - a.goalDifference ||
-      b.for - a.for
-    );
+    .sort(compareThirdPlaceTeams);
+}
+
+function groupRankTieKey(team) {
+  return [team.points, team.goalDifference, team.for].join('|');
+}
+
+function thirdPlaceRankTieKey(team) {
+  return [team.points, team.goalDifference, team.for].join('|');
+}
+
+function hasResolvedManualRanks(teams, field) {
+  const ranks = teams.map((team) => team[field]);
+  return ranks.every(Number.isFinite) && new Set(ranks).size === ranks.length;
+}
+
+function findUnresolvedGroupTies(groupKey, teams) {
+  const sorted = Object.entries(teams)
+    .map(([name, s]) => ({ name, ...s }))
+    .sort(compareGroupTeams);
+
+  const ties = [];
+  let block = [sorted[0]];
+  for (let i = 1; i <= sorted.length; i++) {
+    const current = sorted[i];
+    const previous = sorted[i - 1];
+    if (current && groupRankTieKey(current) === groupRankTieKey(previous)) {
+      block.push(current);
+      continue;
+    }
+
+    if (block.length > 1 && !hasResolvedManualRanks(block, 'manualRank')) {
+      const start = sorted.indexOf(block[0]) + 1;
+      const end = sorted.indexOf(block[block.length - 1]) + 1;
+      ties.push({
+        kind: 'group',
+        group: groupKey.toUpperCase(),
+        start,
+        positions: `${start}-${end}`,
+        teams: block,
+      });
+    }
+    block = current ? [current] : [];
+  }
+
+  return ties;
+}
+
+function findThirdPlaceCutoffTies(groups) {
+  const standings = getGroupStandings(groups);
+  const sorted = getThirdPlaceRanking(standings);
+  const ties = [];
+  let block = [sorted[0]];
+
+  for (let i = 1; i <= sorted.length; i++) {
+    const current = sorted[i];
+    const previous = sorted[i - 1];
+    if (current && thirdPlaceRankTieKey(current) === thirdPlaceRankTieKey(previous)) {
+      block.push(current);
+      continue;
+    }
+
+    if (block.length > 1 && !hasResolvedManualRanks(block, 'thirdPlaceManualRank')) {
+      const start = sorted.indexOf(block[0]) + 1;
+      const end = sorted.indexOf(block[block.length - 1]) + 1;
+      if (start <= 8 && end >= 9) {
+        ties.push({
+          kind: 'thirdPlace',
+          group: '3RD',
+          start,
+          positions: `${start}-${end}`,
+          teams: block,
+        });
+      }
+    }
+    block = current ? [current] : [];
+  }
+
+  return ties;
+}
+
+function findR32BlockingTies(groups) {
+  const ties = [];
+  for (const [groupKey, teams] of Object.entries(groups || {})) {
+    if (!Object.values(teams).every((team) => team.played >= 3)) continue;
+    ties.push(...findUnresolvedGroupTies(groupKey, teams));
+  }
+  return [...ties, ...findThirdPlaceCutoffTies(groups)];
+}
+
+function truncateOptionText(value, maxLength) {
+  return value.length <= maxLength ? value : `${value.slice(0, maxLength - 1)}…`;
+}
+
+function getLimitedPermutations(items, limit = 25) {
+  const result = [];
+
+  function visit(prefix, rest) {
+    if (result.length >= limit) return;
+    if (rest.length === 0) {
+      result.push(prefix);
+      return;
+    }
+
+    for (let i = 0; i < rest.length && result.length < limit; i++) {
+      visit([...prefix, rest[i]], [...rest.slice(0, i), ...rest.slice(i + 1)]);
+    }
+  }
+
+  visit([], items);
+  return result;
+}
+
+function buildTieBreakerComponents(ties) {
+  return ties.slice(0, 5).map((tie) => {
+    const options = getLimitedPermutations(tie.teams.map((_, i) => i), 25).map((order) => {
+      const label = truncateOptionText(order.map((i) => tie.teams[i].name.toUpperCase()).join(' > '), 100);
+      return {
+        label,
+        value: order.join(','),
+      };
+    });
+
+    const customId = tie.kind === 'thirdPlace'
+      ? `tiebreak3|${tie.start}`
+      : `tiebreak|${tie.group.toLowerCase()}|${tie.start}`;
+    const select = new StringSelectMenuBuilder()
+      .setCustomId(customId)
+      .setPlaceholder(`Group ${tie.group} positions ${tie.positions}`)
+      .addOptions(options);
+
+    return new ActionRowBuilder().addComponents(select);
+  });
+}
+
+function largeTieNote(ties) {
+  return ties.some((tie) => tie.teams.length > 4)
+    ? '\n\nNote: Discord dropdowns can show at most 25 order options. For very large tie blocks, set the manual rank fields directly if the needed order is not listed.'
+    : '';
+}
+
+async function sendTieBreakerAlert(client, title, description, ties) {
+  const devChannelId = process.env.DEV_CHANNEL_ID;
+  if (!client || !devChannelId || ties.length === 0) return false;
+
+  try {
+    const channel = await client.channels.fetch(devChannelId);
+    const embed = new EmbedBuilder()
+      .setTitle(title)
+      .setDescription(description)
+      .setColor(0xFEE75C)
+      .setTimestamp();
+    await channel.send({ embeds: [embed], components: buildTieBreakerComponents(ties) });
+    return true;
+  } catch (err) {
+    logger.error('Failed to send tie-breaker notification:', err);
+    return false;
+  }
+}
+
+async function alertUnresolvedGroupTies(client, groupKey, teams) {
+  if (!Object.values(teams).every((team) => team.played >= 3)) return false;
+
+  const ties = findUnresolvedGroupTies(groupKey, teams);
+  if (ties.length === 0) return false;
+
+  const lines = ties.map((tie) => {
+    const teamLines = tie.teams.map((team) => {
+      const gd = team.goalDifference >= 0 ? `+${team.goalDifference}` : `${team.goalDifference}`;
+      return `• **${team.name.toUpperCase()}** — ${team.points} pts, ${gd} GD, ${team.for} GF`;
+    });
+    return `**Group ${tie.group}, positions ${tie.positions}**\n${teamLines.join('\n')}`;
+  });
+
+  return sendTieBreakerAlert(
+    client,
+    '⚖️  Manual group order needed',
+    'Automatic ranking is still tied after points, goal difference, and goals for.\n' +
+      'Please confirm the final order before knockout bracket resolution. Set unique `manualRank` values for the tied teams if the stats remain identical.\n\n' +
+      lines.join('\n\n') +
+      largeTieNote(ties),
+    ties,
+  );
+}
+
+async function alertThirdPlaceCutoffTies(client, groups) {
+  const ties = findThirdPlaceCutoffTies(groups);
+  if (ties.length === 0) return false;
+
+  const lines = ties.map((tie) => {
+    const teamLines = tie.teams.map((team) => {
+      const gd = team.goalDifference >= 0 ? `+${team.goalDifference}` : `${team.goalDifference}`;
+      return `• **${team.name.toUpperCase()}** (${team.group}) — ${team.points} pts, ${gd} GD, ${team.for} GF`;
+    });
+    return `**Best 3rd-place positions ${tie.positions}**\n${teamLines.join('\n')}`;
+  });
+
+  return sendTieBreakerAlert(
+    client,
+    '⚖️  Manual 3rd-place order needed',
+    'The best-third-place ranking is tied across the qualification cutoff.\n' +
+      'Please choose the final order so the Round of 32 Annex C groups can be resolved.\n\n' +
+      lines.join('\n\n') +
+      largeTieNote(ties),
+    ties,
+  );
+}
+
+async function alertBlockingGroupTies(client, ties) {
+  const groupTies = ties.filter((tie) => tie.kind === 'group');
+  if (groupTies.length === 0) return false;
+
+  const lines = groupTies.map((tie) => {
+    const teamLines = tie.teams.map((team) => {
+      const gd = team.goalDifference >= 0 ? `+${team.goalDifference}` : `${team.goalDifference}`;
+      return `• **${team.name.toUpperCase()}** — ${team.points} pts, ${gd} GD, ${team.for} GF`;
+    });
+    return `**Group ${tie.group}, positions ${tie.positions}**\n${teamLines.join('\n')}`;
+  });
+
+  return sendTieBreakerAlert(
+    client,
+    '⚖️  Manual group order still needed',
+    'Round of 32 resolution is blocked by unresolved group ranking ties.\n\n' +
+      lines.join('\n\n') +
+      largeTieNote(groupTies),
+    groupTies,
+  );
+}
+
+async function alertR32BlockingTies(client, groups, blockingTies) {
+  await alertBlockingGroupTies(client, blockingTies);
+  await alertThirdPlaceCutoffTies(client, groups);
 }
 
 function resolveTeam(code, standings) {
-  const match = code.match(/^(\d)([A-L])$/i);
+  const match = code.match(/^([1-3])([A-L])$/i);
   if (!match) return null;
   const pos = parseInt(match[1]) - 1;
   const group = match[2].toLowerCase();
   return standings[group]?.[pos]?.name || null;
 }
 
+function generateThirdPlaceCombinations() {
+  const groups = 'LKJIHGFEDCBA'.split('');
+  const combinations = [];
+
+  function visit(start, picked) {
+    if (picked.length === 8) {
+      combinations.push([...picked].sort().join(''));
+      return;
+    }
+    for (let i = start; i < groups.length; i++) {
+      visit(i + 1, [...picked, groups[i]]);
+    }
+  }
+
+  visit(0, []);
+  return combinations;
+}
+
+const THIRD_PLACE_COMBINATION_INDEX = new Map(
+  generateThirdPlaceCombinations().map((groups, i) => [groups, i]),
+);
+
+function getAnnexThirdPlaceAssignments(thirdPlace) {
+  const qualified = thirdPlace.slice(0, 8);
+  if (qualified.length < 8) return null;
+
+  const key = qualified.map((t) => t.group.toUpperCase()).sort().join('');
+  const index = THIRD_PLACE_COMBINATION_INDEX.get(key);
+  const row = index == null ? null : THIRD_PLACE_ANNEX_C[index];
+  if (!row) return null;
+
+  return new Map(THIRD_PLACE_COLUMNS.map((slot, i) => [slot, row[i]]));
+}
+
+function isThirdPlacePlaceholder(code) {
+  return /^3(?:rd|[A-L]+)$/i.test(code);
+}
+
+function resolveThirdPlaceSlot(code, match, standings, assignments) {
+  const winnerSlot = [match.home, match.away].find((slot) => /^1[A-L]$/i.test(slot));
+  const group = winnerSlot ? assignments?.get(winnerSlot.toUpperCase()) : null;
+  if (!group) return { label: code, team: null };
+
+  const choices = code.match(/^3([A-L]+)$/i)?.[1]?.toUpperCase();
+  if (choices && !choices.includes(group)) return { label: `3${group}`, team: null };
+
+  return { label: `3${group}`, team: resolveTeam(`3${group}`, standings) };
+}
+
 function buildBracket(matches, standings) {
   const r32 = matches.filter((m) => R32_MATCH_IDS.includes(m.id));
   const thirdPlace = getThirdPlaceRanking(standings);
-  const qualified = thirdPlace.slice(0, 8);
-  let thirdIdx = 0;
+  const assignments = getAnnexThirdPlaceAssignments(thirdPlace);
 
   return r32.map((m) => {
     const resolveSlot = (code) => {
-      if (code === '3rd') {
-        const t = thirdIdx < qualified.length ? qualified[thirdIdx++] : null;
-        return { label: t ? `${t.group}3` : '3rd', team: t?.name || null };
+      if (!isBracketCode(code)) {
+        return { label: code, team: code };
+      }
+      if (isThirdPlacePlaceholder(code)) {
+        return resolveThirdPlaceSlot(code, m, standings, assignments);
       }
       return { label: code, team: resolveTeam(code, standings) };
     };
@@ -99,8 +498,13 @@ function isBracketCode(value) {
 }
 
 async function getR32Bracket(allMatches) {
+  const groupMatches = allMatches.filter((m) => m.id <= LAST_GROUP_ID);
+  if (groupMatches.length < LAST_GROUP_ID || !groupMatches.every((m) => m.isCalculated)) return null;
+
   const groups = await readTournamentData('groups');
   if (!groups) return null;
+  if (findR32BlockingTies(groups).length > 0) return null;
+
   const standings = getGroupStandings(groups);
   const bracket = buildBracket(allMatches, standings);
   return new Map(bracket.map((p) => [p.id, { home: p.home.team, away: p.away.team }]));
@@ -113,11 +517,19 @@ function resolveWinnerLoser(code, allMatches) {
   const refId = parseInt(wlMatch[2]);
   const refMatch = allMatches.find((m) => m.id === refId);
   if (!refMatch?.hasResult) return null;
-  const winner = getWinner(refMatch);
-  if (!winner) return null;
+  const winner = refMatch.advancingTeam || getWinner(refMatch);
+  if (!winner || winner === 'draw') return null;
+  if (winner !== refMatch.home && winner !== refMatch.away) return null;
   return type === 'W'
     ? winner
     : (winner === refMatch.home ? refMatch.away : refMatch.home);
+}
+
+function resolveExistingOrWinnerLoser(code, allMatches) {
+  if (!isBracketCode(code)) {
+    return code;
+  }
+  return resolveWinnerLoser(code, allMatches);
 }
 
 async function resolvePlayoffTeams(match, allMatches) {
@@ -166,6 +578,9 @@ export function matchPostJob(client) {
             const resolved = await resolvePlayoffTeams(match, allMatches);
             if (!resolved) {
               logger.warn(`Cannot resolve bracket codes for match #${match.id} (${match.home} vs ${match.away}) — skipping`);
+              if (match.id >= FIRST_PLAYOFF_ID && match.id <= 88) {
+                await resolveAndAnnounceKnockouts(client, allMatches);
+              }
               continue;
             }
             Object.assign(match, resolved);
@@ -301,7 +716,7 @@ export function calculatingJob(client) {
         const uncalculated = allMatches.filter((m) => m.hasResult && !m.isCalculated);
         if (uncalculated.length > 0) {
           for (const m of uncalculated) {
-            await updateGroupStandings(m);
+            await updateGroupStandings(m, client);
           }
           await calculateMatches(uncalculated, client);
           const freshMatches = await readTournamentData('matches');
@@ -510,8 +925,24 @@ async function checkRivalry(allMatches, votes, players, users) {
 }
 
 const calculationLock = new Set();
+let calculationQueue = Promise.resolve();
 
 export async function calculateMatches(matches, client) {
+  const previous = calculationQueue;
+  let releaseQueue;
+  calculationQueue = new Promise((resolve) => {
+    releaseQueue = resolve;
+  });
+
+  await previous.catch(() => {});
+  try {
+    return await calculateMatchesOnce(matches, client);
+  } finally {
+    releaseQueue();
+  }
+}
+
+async function calculateMatchesOnce(matches, client) {
   const toProcess = [];
   for (const m of matches) {
     if (!calculationLock.has(m.id)) {
@@ -537,10 +968,18 @@ export async function calculateMatches(matches, client) {
       return {};
     }
 
+    const latestMatches = await readTournamentData('matches') || [];
     const calculatedIds = [];
+    const calculatedMatches = [];
     const matchDeltas = {};
 
     for (const match of toProcess) {
+      const freshMatch = latestMatches[match.id - 1];
+      if (match.isCalculated || freshMatch?.isCalculated) {
+        logger.info(`Match ${match.id} is already calculated, skipping`);
+        continue;
+      }
+
       if (!match.messageId) {
         logger.warn(`Match ${match.id} has no message ID — calculating with no votes`);
       }
@@ -557,18 +996,18 @@ export async function calculateMatches(matches, client) {
 
       matchDeltas[match.id] = deltas;
 
-      await saveMatchRandomPicks(match.id - 1, randomPicks);
-      await updateMatch(match.id - 1, { isCalculated: true });
-      calculatedIds.push(match.id - 1);
+      const matchIndex = match.id - 1;
+      calculatedIds.push(matchIndex);
+      calculatedMatches.push({ matchIndex, randomPicks });
       logger.info(`Calculated match ${match.id} successfully`);
     }
 
     if (calculatedIds.length > 0) {
-      await updatePlayers(players);
+      await finalizeMatchCalculations(calculatedMatches, players);
       logger.info(`Persisted player data after ${calculatedIds.length} match(es)`);
 
       const freshPlayers = await readPlayers();
-      const allMatches = await readTournamentData('matches') || [];
+      const allMatches = await readTournamentData('matches') || latestMatches;
       const completedMatches = allMatches
         .filter((m) => m.hasResult && (m.isCalculated || calculatedIds.includes(m.id - 1)))
         .sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
@@ -621,7 +1060,7 @@ async function announceBadges(client, newBadges) {
   }
 }
 
-async function resolveAndAnnounceKnockouts(client, allMatches) {
+export async function resolveAndAnnounceKnockouts(client, allMatches) {
   for (const round of KNOCKOUT_ROUNDS) {
     try {
       await resolveAndAnnounceRound(client, allMatches, round);
@@ -637,21 +1076,33 @@ async function resolveAndAnnounceRound(client, allMatches, round) {
   if (!prereqs.every((m) => m.isCalculated)) return;
 
   const targets = allMatches.filter((m) => m.id >= round.targets.min && m.id <= round.targets.max);
-  const alreadyResolved = targets.some((m) => !isBracketCode(m.home) && !isBracketCode(m.away));
-  if (alreadyResolved) return;
+  const allResolved = targets.every((m) => !isBracketCode(m.home) && !isBracketCode(m.away));
+  if (allResolved && targets.every((m) => m.bracketAnnounced)) return;
 
   const isR32 = round.targets.min === FIRST_PLAYOFF_ID;
   let resolvedPairs;
 
-  if (isR32) {
+  if (allResolved) {
+    resolvedPairs = targets.map((m) => ({
+      id: m.id,
+      home: { team: m.home, label: m.home },
+      away: { team: m.away, label: m.away },
+    }));
+  } else if (isR32) {
     const groups = await readTournamentData('groups');
     if (!groups) return;
+    const blockingTies = findR32BlockingTies(groups);
+    if (blockingTies.length > 0) {
+      await alertR32BlockingTies(client, groups, blockingTies);
+      logger.warn(`Cannot resolve ${round.name}: ${blockingTies.length} unresolved tie(s) need manual order`);
+      return;
+    }
     const standings = getGroupStandings(groups);
     resolvedPairs = buildBracket(allMatches, standings);
   } else {
     resolvedPairs = targets.map((m) => {
-      const home = resolveWinnerLoser(m.home, allMatches);
-      const away = resolveWinnerLoser(m.away, allMatches);
+      const home = resolveExistingOrWinnerLoser(m.home, allMatches);
+      const away = resolveExistingOrWinnerLoser(m.away, allMatches);
       return { id: m.id, home: { team: home, label: m.home }, away: { team: away, label: m.away } };
     });
   }
@@ -665,7 +1116,10 @@ async function resolveAndAnnounceRound(client, allMatches, round) {
   }
 
   for (const p of resolvedPairs) {
-    await updateMatch(p.id - 1, { home: p.home.team, away: p.away.team });
+    const match = targets.find((m) => m.id === p.id);
+    if (match.home !== p.home.team || match.away !== p.away.team) {
+      await updateMatch(p.id - 1, { home: p.home.team, away: p.away.team });
+    }
   }
   logger.info(`Resolved ${round.name} bracket codes (matches ${round.targets.min}-${round.targets.max})`);
 
@@ -680,7 +1134,6 @@ async function resolveAndAnnounceRound(client, allMatches, round) {
     const kickoff = new Date(m.date);
     const timeStr = kickoff.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
     const mid = `#${p.id}  ${timeStr}`;
-    const pad = Math.max(home.length, away.length, mid.length);
     return [
       `┌ ${home}`,
       `│ ${mid}`,
@@ -727,7 +1180,7 @@ async function resolveAndAnnounceRound(client, allMatches, round) {
         .setTitle('📋  Đội xếp thứ 3 tốt nhất')
         .setDescription(
           thirdLines.join('\n') +
-          (eliminatedLines.length > 0 ? '\n\n' + eliminatedLines.join('\n') : '')
+          (eliminatedLines.length > 0 ? '\n\n' + eliminatedLines.join('\n') : ''),
         )
         .setColor(0x57F287));
     }
@@ -735,6 +1188,11 @@ async function resolveAndAnnounceRound(client, allMatches, round) {
 
   for (let i = 0; i < embeds.length; i += 10) {
     await channel.send({ embeds: embeds.slice(i, i + 10) });
+  }
+  for (const target of targets) {
+    if (!target.bracketAnnounced) {
+      await updateMatch(target.id - 1, { bracketAnnounced: true });
+    }
   }
 
   logger.info(`Announced ${round.name} bracket to channel`);
@@ -895,6 +1353,20 @@ function computeDeltas(picks, playerStakes, winner) {
     deltas[k] = { delta, pick, isWinner, stake: playerStakes[k] };
   }
 
+  if (!allWin && !allLose) {
+    const totalDelta = Object.values(deltas).reduce((sum, d) => sum + d.delta, 0);
+    const residual = Math.round((0 - totalDelta) * 100) / 100;
+    if (residual !== 0 && winnerEntries.length > 0) {
+      const [recipient] = winnerEntries
+        .map(([k]) => k)
+        .sort((a, b) =>
+          playerStakes[b] - playerStakes[a] ||
+          a.localeCompare(b),
+        );
+      deltas[recipient].delta = Math.round((deltas[recipient].delta + residual) * 100) / 100;
+    }
+  }
+
   return deltas;
 }
 
@@ -930,8 +1402,24 @@ function calculatePlayerPoints(players, votes, match, wagers) {
 
 const MAX_GROUP_STAGE_ID = 72;
 const groupLock = new Set();
+let groupUpdateQueue = Promise.resolve();
 
-export async function updateGroupStandings(match) {
+export async function updateGroupStandings(match, client = null) {
+  const previous = groupUpdateQueue;
+  let releaseQueue;
+  groupUpdateQueue = new Promise((resolve) => {
+    releaseQueue = resolve;
+  });
+
+  await previous.catch(() => {});
+  try {
+    return await updateGroupStandingsOnce(match, client);
+  } finally {
+    releaseQueue();
+  }
+}
+
+async function updateGroupStandingsOnce(match, client = null) {
   if (match.id > MAX_GROUP_STAGE_ID) return;
   if (!match.hasResult || match.result == null) return;
   if (match.groupUpdated) return;
@@ -990,9 +1478,19 @@ export async function updateGroupStandings(match) {
       points: awayTeam.points + (awayWon ? 3 : drawn ? 1 : 0),
     };
 
-    await updateGroupTeam(groupKey, match.home, updatedHome);
-    await updateGroupTeam(groupKey, match.away, updatedAway);
-    await updateMatch(match.id - 1, { groupUpdated: true });
+    const updatedGroup = {
+      ...groups[groupKey],
+      [match.home]: updatedHome,
+      [match.away]: updatedAway,
+    };
+    const alerted = await alertUnresolvedGroupTies(client, groupKey, updatedGroup);
+
+    await finalizeGroupStandingsUpdate(
+      groupKey,
+      { [match.home]: updatedHome, [match.away]: updatedAway },
+      match.id - 1,
+      { groupUpdated: true, ...(alerted && { tieBreakerAlerted: true }) },
+    );
     logger.info(`Updated group ${groupKey.toUpperCase()} standings for match ${match.id}`);
   } finally {
     groupLock.delete(match.id);
@@ -1020,11 +1518,11 @@ function resolveCurses(players, curses, match, votingObj, randomPicks, deltas) {
     const targetCorrect = targetVote === winner;
 
     if (targetCorrect) {
-      players[curserId].points = Math.round((players[curserId].points - CURSE_PTS) * 100) / 100;
-      players[target].points = Math.round((players[target].points + CURSE_PTS) * 100) / 100;
+      applyPointDelta(players, curserId, -CURSE_PTS);
+      applyPointDelta(players, target, CURSE_PTS);
     } else {
-      players[curserId].points = Math.round((players[curserId].points + CURSE_PTS) * 100) / 100;
-      players[target].points = Math.round((players[target].points - CURSE_PTS) * 100) / 100;
+      applyPointDelta(players, curserId, CURSE_PTS);
+      applyPointDelta(players, target, -CURSE_PTS);
     }
 
     if (deltas[curserId]) deltas[curserId].delta += targetCorrect ? -CURSE_PTS : CURSE_PTS;
@@ -1032,4 +1530,13 @@ function resolveCurses(players, curses, match, votingObj, randomPicks, deltas) {
 
     logger.info(`Curse resolved: ${curserId} ${targetCorrect ? 'lost' : 'gained'} ${CURSE_PTS} pts (target: ${target}, match: ${match.id})`);
   }
+}
+
+function applyPointDelta(players, userId, delta) {
+  const newPoints = Math.round((players[userId].points + delta) * 100) / 100;
+  players[userId] = {
+    ...players[userId],
+    points: newPoints,
+    ...(newPoints < 0 && { hadNegativeBalance: true }),
+  };
 }
