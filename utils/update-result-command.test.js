@@ -86,6 +86,7 @@ jest.unstable_mockModule('discord.js', () => ({
 let execute;
 let firebaseMock;
 let footballMock;
+let flavorMock;
 
 const oldDate = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
 
@@ -114,6 +115,7 @@ describe('/update-result advancing-team validation', () => {
     ({ execute } = await import('../commands/update-result.js'));
     firebaseMock = await import('../utils/firebase.js');
     footballMock = await import('../utils/football.js');
+    flavorMock = await import('../utils/flavor.js');
   });
 
   beforeEach(() => {
@@ -121,6 +123,8 @@ describe('/update-result advancing-team validation', () => {
     firebaseMock.readCurses.mockResolvedValue({});
     firebaseMock.readPlayers.mockResolvedValue(null);
     firebaseMock.readMatchVotes.mockResolvedValue(null);
+    flavorMock.pickLine.mockResolvedValue('');
+    footballMock.calculateMatches.mockResolvedValue({});
   });
 
   test('rejects advancing-team for group-stage matches before writing the result', async () => {
@@ -178,6 +182,72 @@ describe('/update-result advancing-team validation', () => {
     expect(footballMock.calculateMatches).toHaveBeenCalledWith([
       expect.objectContaining({ advancingTeam: 'B', result: { home: 1, away: 1 } }),
     ], interaction.client);
+  });
+
+  test('returns result and breakdown together without stadium or match id fields', async () => {
+    const match = { id: 1, home: 'A', away: 'B', messageId: 'msg1', date: oldDate, location: 'Stadium' };
+    firebaseMock.readTournamentData
+      .mockResolvedValueOnce([match])
+      .mockResolvedValueOnce([match]);
+    firebaseMock.updateMatchResult.mockResolvedValue({ success: true, match });
+    footballMock.calculateMatches.mockResolvedValue({
+      1: {
+        u1: { pick: 'A', delta: 10, isWinner: true },
+        u2: { pick: 'B', delta: -10, isWinner: false },
+      },
+    });
+    flavorMock.pickLine.mockResolvedValue('roast line');
+
+    const interaction = makeInteraction({ matchId: 1, homeScore: 2, awayScore: 1 });
+    interaction.client.cachedUsers = {
+      u1: { nickname: 'Alice' },
+      u2: { nickname: 'Bob' },
+    };
+
+    await execute(interaction);
+
+    const [reply] = interaction.editReply.mock.calls.at(-1);
+    expect(reply.embeds[0].description).toContain('**A** 2 - 1 **B**');
+    expect(reply.embeds[0].description).toContain('**💰 Sổ sách**');
+    expect(reply.embeds[0].description).toContain('**Alice**');
+    expect(reply.embeds[0].description).toContain('**Bob**');
+    expect(reply.embeds[0].description).toContain('roast line');
+    expect(reply.embeds[0].description).not.toContain('Stadium');
+    expect(reply.embeds[0].description).not.toContain('Match ID');
+    expect(interaction.followUp).not.toHaveBeenCalled();
+  });
+
+  test('post-result standings include all players with flavor only for first and last', async () => {
+    const match = { id: 1, home: 'A', away: 'B', messageId: 'msg1', date: oldDate, location: 'Stadium' };
+    firebaseMock.readTournamentData
+      .mockResolvedValueOnce([match])
+      .mockResolvedValueOnce([match]);
+    firebaseMock.updateMatchResult.mockResolvedValue({ success: true, match });
+    firebaseMock.readPlayers.mockResolvedValue({
+      u1: { points: 30 },
+      u2: { points: 20 },
+      u3: { points: 10 },
+    });
+    flavorMock.pickLine
+      .mockResolvedValueOnce('đang ngồi mâm trên')
+      .mockResolvedValueOnce('đội sổ rồi');
+
+    const interaction = makeInteraction({ matchId: 1, homeScore: 2, awayScore: 1 });
+    interaction.client.cachedUsers = {
+      u1: { nickname: 'Alice' },
+      u2: { nickname: 'Bob' },
+      u3: { nickname: 'Carol' },
+    };
+
+    await execute(interaction);
+
+    const [standings] = interaction.followUp.mock.calls[0];
+    expect(standings.embeds[0].description).toContain('👑 **Alice** đang ngồi mâm trên');
+    expect(standings.embeds[0].description).toContain('**#2 Bob**');
+    expect(standings.embeds[0].description).toContain('💀 **Carol** đội sổ rồi');
+    expect(standings.embeds[0].description).not.toContain('**Bob** đang ngồi mâm trên');
+    expect(standings.embeds[0].description).not.toContain('**Bob** đội sổ rồi');
+    expect(flavorMock.pickLine).toHaveBeenCalledTimes(2);
   });
 
   test('can fill missing advancing team when a drawn knockout result already exists', async () => {

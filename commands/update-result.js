@@ -1,5 +1,5 @@
 import { SlashCommandBuilder, EmbedBuilder, MessageFlags } from 'discord.js';
-import { updateMatchResult, updateMatch, readPlayers, readMatchVotes, readTournamentData, readCurses } from '../utils/firebase.js';
+import { updateMatchResult, updateMatch, readPlayers, readTournamentData, readCurses } from '../utils/firebase.js';
 import { calculateMatches, updateGroupStandings, resolveAndAnnounceKnockouts, CURSE_PTS } from '../utils/football.js';
 import { getWinner, VND_FORMATTER } from '../utils/helper.js';
 import { withErrorHandler } from '../utils/command.js';
@@ -156,19 +156,6 @@ export const execute = withErrorHandler(async (interaction) => {
   const m = result.match;
   const advancingTeam = selectedAdvancingTeam;
 
-  const embed = new EmbedBuilder()
-    .setTitle('✅  Đã cập nhật kết quả')
-    .setDescription(`**${m.home.toUpperCase()}** ${homeScore} - ${awayScore} **${m.away.toUpperCase()}**`)
-    .setColor(0x57F287)
-    .addFields(
-      { name: '🏟️ Sân vận động', value: m.location, inline: true },
-      { name: '🆔 Match ID', value: `${matchId + 1}`, inline: true },
-    )
-    .setFooter({ text: `Cập nhật bởi ${interaction.user.displayName}` })
-    .setTimestamp();
-
-  await interaction.editReply({ embeds: [embed] });
-
   const updatedMatch = {
     ...m,
     hasResult: true,
@@ -181,17 +168,29 @@ export const execute = withErrorHandler(async (interaction) => {
   await resolveAndAnnounceKnockouts(interaction.client, freshMatches || allMatches);
   logger.info(`Immediate calculation triggered for match ${matchId + 1}`);
 
-  await postMatchBreakdown(interaction, updatedMatch, matchDeltas?.[updatedMatch.id]);
+  const breakdown = await buildMatchBreakdown(matchDeltas?.[updatedMatch.id], interaction.client.cachedUsers);
+  const description = [
+    `**${m.home.toUpperCase()}** ${homeScore} - ${awayScore} **${m.away.toUpperCase()}**`,
+    ...(breakdown ? ['', '**💰 Sổ sách**', breakdown.description] : []),
+  ].join('\n');
+
+  const embed = new EmbedBuilder()
+    .setTitle('✅  Đã cập nhật kết quả')
+    .setDescription(description)
+    .setColor(breakdown?.color || 0x57F287)
+    .setFooter({ text: `Cập nhật bởi ${interaction.user.displayName}` })
+    .setTimestamp();
+
+  await interaction.editReply({ embeds: [embed] });
+
   await postCurseResults(interaction, updatedMatch, matchDeltas?.[updatedMatch.id]);
   await postStandings(interaction);
-  await postMatchRoast(interaction, updatedMatch);
 });
 
-async function postMatchBreakdown(interaction, match, deltas) {
+async function buildMatchBreakdown(deltas, users = {}) {
   try {
-    if (!deltas || Object.keys(deltas).length === 0) return;
+    if (!deltas || Object.keys(deltas).length === 0) return null;
 
-    const users = interaction.client.cachedUsers;
     const entries = Object.entries(deltas)
       .map(([userId, d]) => ({
         name: users[userId]?.nickname || 'Unknown',
@@ -203,12 +202,17 @@ async function postMatchBreakdown(interaction, match, deltas) {
     const allWin = entries.every((e) => e.isWinner);
     const allLose = entries.every((e) => !e.isWinner);
 
-    const lines = entries.map((e) => {
+    let roastsAdded = 0;
+    const lines = [];
+    for (const e of entries) {
       const sign = e.delta >= 0 ? '+' : '';
       const icon = e.isWinner ? '👑' : '🤡';
       const tag = e.random ? (e.usedRandom ? ' 🎲' : ' 🤖') : '';
-      return `${icon} **${e.name}** — ${e.pick.toUpperCase()}${tag} → **${sign}${e.delta}** pts`;
-    });
+      const roastLine = !e.isWinner && roastsAdded < 3 ? await pickLine('roast') : '';
+      const roast = roastLine ? ` — ${roastLine}` : '';
+      if (roastLine) roastsAdded++;
+      lines.push(`${icon} **${e.name}** — ${e.pick.toUpperCase()}${tag} → **${sign}${e.delta}** pts${roast}`);
+    }
 
     if (allWin) {
       lines.push('', await pickLine('all_win'));
@@ -216,15 +220,13 @@ async function postMatchBreakdown(interaction, match, deltas) {
       lines.push('', await pickLine('all_lose'));
     }
 
-    const embed = new EmbedBuilder()
-      .setTitle(`💰  Sổ sách trận #${match.id}`)
-      .setDescription(lines.join('\n'))
-      .setColor(allWin ? 0x57F287 : allLose ? 0xED4245 : 0x5865F2)
-      .setTimestamp();
-
-    await interaction.followUp({ embeds: [embed] });
+    return {
+      description: lines.join('\n'),
+      color: allWin ? 0x57F287 : allLose ? 0xED4245 : 0x5865F2,
+    };
   } catch (err) {
-    logger.error('Failed to post match breakdown:', err);
+    logger.error('Failed to build match breakdown:', err);
+    return null;
   }
 }
 
@@ -272,46 +274,6 @@ async function postCurseResults(interaction, match, deltas) {
   }
 }
 
-async function postMatchRoast(interaction, match) {
-  try {
-    if (!match.messageId) return;
-    const votes = await readMatchVotes(match.id, match.messageId);
-    if (!votes) return;
-
-    const winner = getWinner(match);
-    const users = interaction.client.cachedUsers;
-    const losers = [];
-
-    for (const [userId, v] of Object.entries(votes)) {
-      if (v.vote !== winner) {
-        losers.push(users[userId]?.nickname || 'Unknown');
-      }
-    }
-
-    if (losers.length === 0) return;
-
-    const roasted = losers.slice(0, 3);
-    const lines = [];
-    for (const name of roasted) {
-      lines.push(`🤡 **${name}** ${await pickLine('roast')}`);
-    }
-
-    if (losers.length > 3) {
-      lines.push(`...cùng **${losers.length - 3}** thánh sai khác`);
-    }
-
-    const embed = new EmbedBuilder()
-      .setTitle('🔥  Xào nát sau trận')
-      .setDescription(lines.join('\n'))
-      .setColor(0xE67E22)
-      .setTimestamp();
-
-    await interaction.followUp({ embeds: [embed] });
-  } catch (err) {
-    logger.error('Failed to post match roast:', err);
-  }
-}
-
 async function postStandings(interaction) {
   try {
     const players = await readPlayers();
@@ -333,16 +295,19 @@ async function postStandings(interaction) {
     const leader = ranked[0];
     if (leader.points <= 0) return;
 
-    const bottom = ranked[ranked.length - 1];
-
     const leaderLine = await pickLine('leader');
     const bottomLine = await pickLine('bottom');
 
-    const lines = [
-      `👑 **${leader.nickname}** ${leaderLine} (${VND_FORMATTER.format(leader.points * 1000)})`,
-      '',
-      `💀 **${bottom.nickname}** ${bottomLine} (${VND_FORMATTER.format(bottom.points * 1000)})`,
-    ];
+    const lines = ranked.map((player, index) => {
+      const points = VND_FORMATTER.format(player.points * 1000);
+      if (index === 0) {
+        return `👑 **${player.nickname}** ${leaderLine} (${points})`;
+      }
+      if (index === ranked.length - 1) {
+        return `💀 **${player.nickname}** ${bottomLine} (${points})`;
+      }
+      return `**#${index + 1} ${player.nickname}** (${points})`;
+    });
 
     const embed = new EmbedBuilder()
       .setTitle('📊  BXH sau trận')
