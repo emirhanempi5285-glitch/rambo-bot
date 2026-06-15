@@ -655,7 +655,10 @@ describe('voteReminderJob', () => {
     firebaseMock.updateMatch.mockResolvedValue();
 
     await onTick();
-    expect(send).toHaveBeenCalledWith(expect.objectContaining({ content: expect.stringContaining('<@u2>') }));
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({
+      content: expect.stringContaining('<@u2>'),
+      reply: { messageReference: 'msg1', failIfNotExists: false },
+    }));
     expect(firebaseMock.updateMatch).toHaveBeenCalledWith(0, { reminded: true });
   });
 

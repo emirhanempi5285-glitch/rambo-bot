@@ -648,7 +648,11 @@ export function voteReminderJob(client) {
             )
             .setColor(0xFEE75C);
 
-          await channel.send({ content: mentions, embeds: [embed] });
+          await channel.send({
+            content: mentions,
+            embeds: [embed],
+            reply: { messageReference: match.messageId, failIfNotExists: false },
+          });
           await updateMatch(match.id - 1, { reminded: true });
           logger.info(`Sent vote reminder for match ${match.id} to ${unvoted.length} player(s)`);
         }

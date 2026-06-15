@@ -4,6 +4,7 @@ jest.unstable_mockModule('./firebase.js', () => ({
   readPlayers: jest.fn(),
   readTournamentData: jest.fn(),
   readTournamentConfig: jest.fn(),
+  readMatchVotes: jest.fn(),
 }));
 
 jest.unstable_mockModule('./logger.js', () => ({

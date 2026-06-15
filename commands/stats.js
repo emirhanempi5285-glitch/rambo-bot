@@ -1,6 +1,6 @@
 import { SlashCommandBuilder, EmbedBuilder, MessageFlags } from 'discord.js';
 import { readTournamentData, readPlayers, readAllVotes, readUserWagers, readPlayerBadges } from '../utils/firebase.js';
-import { formatBadgesDetailed } from '../utils/badges.js';
+import { BADGE_DEFS, formatBadgesDetailed } from '../utils/badges.js';
 import { getWinner, getMatchVote, VND_FORMATTER } from '../utils/helper.js';
 import { withErrorHandler, getTournamentName } from '../utils/command.js';
 
@@ -95,8 +95,10 @@ export const execute = withErrorHandler(async (interaction) => {
   }
 
   const storedBadges = await readPlayerBadges(userId);
+  const badgeIds = new Set(BADGE_DEFS.map((badge) => badge.id));
+  const earnedBadgeCount = Object.keys(storedBadges || {}).filter((id) => badgeIds.has(id)).length;
   embed.addFields({
-    name: '🏅 Huy hiệu',
+    name: `🏅 Huy hiệu (${earnedBadgeCount}/${BADGE_DEFS.length})`,
     value: formatBadgesDetailed(storedBadges),
     inline: false,
   });
