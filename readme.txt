@@ -53,6 +53,11 @@ Create the service account and key (one-time):
     --member "serviceAccount:github-deploy@<PROJECT_ID>.iam.gserviceaccount.com" \
     --role roles/compute.instanceAdmin.v1
 
+  gcloud iam service-accounts add-iam-policy-binding \
+    <PROJECT_NUMBER>-compute@developer.gserviceaccount.com \
+    --member "serviceAccount:github-deploy@<PROJECT_ID>.iam.gserviceaccount.com" \
+    --role roles/iam.serviceAccountUser
+
   gcloud iam service-accounts keys create sa-key.json \
     --iam-account github-deploy@<PROJECT_ID>.iam.gserviceaccount.com
 
