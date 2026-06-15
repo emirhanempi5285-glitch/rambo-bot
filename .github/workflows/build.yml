@@ -5,6 +5,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -26,7 +29,10 @@ jobs:
             --exclude='*.test.js' --exclude=.forgejo --exclude=.github \
             --exclude=coverage .
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: rambo-bot
-          path: /tmp/rambo-bot.tgz
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete latest --yes 2>/dev/null || true
+          gh release create latest /tmp/rambo-bot.tgz \
+            --title "Latest build" --notes ""
