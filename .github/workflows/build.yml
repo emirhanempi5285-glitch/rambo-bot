@@ -26,8 +26,7 @@ jobs:
         run: |
           tar czf /tmp/rambo-bot.tgz \
             --exclude=node_modules --exclude=.git --exclude='.env*' \
-            --exclude='*.test.js' --exclude=.forgejo --exclude=.github \
-            --exclude=coverage .
+            --exclude='*.test.js' --exclude=.github --exclude=coverage .
 
       - name: Publish release
         env:
