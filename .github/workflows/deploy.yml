@@ -12,6 +12,15 @@ jobs:
     runs-on: ubuntu-latest
     if: ${{ github.event.workflow_run.conclusion == 'success' || github.event_name == 'workflow_dispatch' }}
     steps:
+      - name: Get asset download URL
+        id: asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          URL=$(gh api /repos/${{ github.repository }}/releases/tags/latest \
+            --jq '.assets[] | select(.name == "rambo-bot.tgz") | .url')
+          echo "url=$URL" >> $GITHUB_OUTPUT
+
       - uses: google-github-actions/auth@v3
         with:
           credentials_json: ${{ secrets.GCP_SA_KEY }}
@@ -25,7 +34,8 @@ jobs:
             --command='
               set -euo pipefail
               curl -fsSL -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" \
-                -L "https://github.com/${{ github.repository }}/releases/download/latest/rambo-bot.tgz" \
+                -H "Accept: application/octet-stream" \
+                -L "${{ steps.asset.outputs.url }}" \
                 -o /tmp/rambo-bot.tgz
 
               APP_DIR=/opt/rambo-bot
