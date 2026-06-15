@@ -1,5 +1,5 @@
 #!/bin/bash
-# One-time VM setup. Called by deploy.sh on first install.
+# One-time VM setup. Called by the deploy workflow on first install.
 set -euo pipefail
 
 APP_DIR=/opt/rambo-bot

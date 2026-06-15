@@ -1,0 +1,55 @@
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [Build]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    if: ${{ github.event.workflow_run.conclusion == 'success' || github.event_name == 'workflow_dispatch' }}
+    steps:
+      - name: Resolve artifact URL
+        id: artifact
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            RUN_ID=$(gh run list --workflow=build.yml --branch=main --status=success --limit=1 --json databaseId -q '.[0].databaseId')
+          else
+            RUN_ID="${{ github.event.workflow_run.id }}"
+          fi
+          URL=$(gh api /repos/${{ github.repository }}/actions/runs/$RUN_ID/artifacts \
+            --jq '.artifacts[] | select(.name == "rambo-bot") | .archive_download_url')
+          echo "url=$URL" >> $GITHUB_OUTPUT
+
+      - uses: google-github-actions/auth@v3
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - uses: google-github-actions/setup-gcloud@v3
+
+      - name: Deploy on instance
+        run: |
+          gcloud compute ssh ${{ vars.GCP_INSTANCE }} \
+            --zone=${{ vars.GCP_ZONE }} \
+            --command='
+              set -euo pipefail
+              curl -fsSL -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" \
+                -L "${{ steps.artifact.outputs.url }}" -o /tmp/artifact.zip
+              unzip -o /tmp/artifact.zip -d /tmp
+
+              APP_DIR=/opt/rambo-bot
+              tgz=/tmp/rambo-bot.tgz
+
+              mkdir -p "$APP_DIR"
+              sudo tar xzf "$tgz" -C "$APP_DIR"
+
+              if [ ! -f /etc/systemd/system/rambo-bot.service ]; then
+                sudo bash "$APP_DIR/deploy/setup-vm.sh"
+              fi
+              sudo "$APP_DIR/install.sh"
+            '

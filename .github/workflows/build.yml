@@ -1,0 +1,32 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npm test
+
+      - name: Create tarball
+        run: |
+          tar czf rambo-bot.tgz \
+            --exclude=node_modules --exclude=.git --exclude='.env*' \
+            --exclude='*.test.js' --exclude=.forgejo --exclude=.github \
+            --exclude=coverage .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rambo-bot
+          path: rambo-bot.tgz

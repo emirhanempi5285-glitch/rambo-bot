@@ -18,14 +18,12 @@ Environment variables (.env for local dev, GCP instance metadata for production)
 Deploy
 -----
 
-Push to main → Forgejo tests and publishes release `latest`.
-On the VM, run the same command for first install or updates:
+Push to main → GitHub Actions tests, packages a tarball, and deploys to the GCP instance.
+Manual deploy (without a new build): trigger the Deploy workflow from the GitHub Actions UI.
 
-  curl -fsSL https://codeberg.org/khoan/rambo-bot/raw/branch/main/deploy/deploy.sh | sudo bash -s
+  journalctl -u rambo-bot -f    # logs on the VM
 
-  journalctl -u rambo-bot -f    # logs
-
-Flow: download tarball → bootstrap Node/systemd on first run → extract to /opt/rambo-bot → npm ci → restart.
+Flow: build tarball → upload artifact → VM curls artifact → extract to /opt/rambo-bot → npm ci → restart.
 
 VM prerequisites (one-time)
 -----
@@ -40,10 +38,26 @@ VM prerequisites (one-time)
       voice-channel-id=<VOICE_CHANNEL_ID>,audited-users=<IDS>,\
       firebase-db-url=<URL>,match-post-before-mins=720,vote-reminder-before-mins=30
 
-CI secret: CODEBERG_TOKEN (repo write, to publish releases).
-VM download needs CODEBERG_TOKEN only if the repo is private.
+GitHub Actions configuration required:
 
-Releases: https://codeberg.org/khoan/rambo-bot/releases
+  GCP_SA_KEY    — secret: service account JSON key (see below)
+  GCP_INSTANCE  — variable: VM name (e.g. rambo-bot-vm)
+  GCP_ZONE      — variable: VM zone (e.g. asia-southeast1-b)
+
+Create the service account and key (one-time):
+
+  gcloud iam service-accounts create github-deploy \
+    --display-name "GitHub Actions deploy"
+
+  gcloud projects add-iam-policy-binding <PROJECT_ID> \
+    --member "serviceAccount:github-deploy@<PROJECT_ID>.iam.gserviceaccount.com" \
+    --role roles/compute.instanceAdmin.v1
+
+  gcloud iam service-accounts keys create sa-key.json \
+    --iam-account github-deploy@<PROJECT_ID>.iam.gserviceaccount.com
+
+  # Copy the contents of sa-key.json into the GCP_SA_KEY GitHub secret, then delete the file.
+  rm sa-key.json
 
 Tournament data
 -----
