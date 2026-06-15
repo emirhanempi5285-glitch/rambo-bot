@@ -1,13 +1,16 @@
 import { SlashCommandBuilder, EmbedBuilder, MessageFlags } from 'discord.js';
 import { readUserWagers, setPlayerWager } from '../utils/firebase.js';
-import { requirePlayer, requireMatches, withErrorHandler } from '../utils/command.js';
+import { requirePlayer, requireMatches, resolveMatchSelection, withErrorHandler } from '../utils/command.js';
 import { pickLine } from '../utils/flavor.js';
 import { getMatchStake } from '../utils/football.js';
 import { findNextMatch, getMatchDay } from '../utils/helper.js';
 
 export const data = new SlashCommandBuilder()
   .setName('double-down')
-  .setDescription('Nhân đôi cược — gan thì bấm, mỗi ngày 1 lần');
+  .setDescription('Nhân đôi cược — gan thì bấm, mỗi ngày 1 lần')
+  .addIntegerOption(option => option.setName('match-id')
+    .setDescription('ID trận muốn double-down, nếu không chọn sẽ tự động chọn trận sắp tới nhất')
+    .setRequired(false));
 
 const pendingUsers = new Set();
 
@@ -27,9 +30,21 @@ export const execute = withErrorHandler(async (interaction) => {
     const allMatches = await requireMatches(interaction);
     if (!allMatches) return;
 
-    const match = findNextMatch(allMatches);
+    const requestedMatchId = interaction.options.get('match-id')?.value;
+    const match = requestedMatchId === undefined || requestedMatchId === null
+      ? findNextMatch(allMatches)
+      : resolveMatchSelection(allMatches, Number(requestedMatchId));
+
     if (!match) {
-      await interaction.reply({ content: '❌ Không có trận nào sắp tới.', flags: MessageFlags.Ephemeral });
+      const message = requestedMatchId !== undefined && requestedMatchId !== null
+        ? `❌ Không tìm thấy trận #${requestedMatchId} đang chờ đá.`
+        : '❌ Không có trận nào sắp tới.';
+      await interaction.reply({ content: message, flags: MessageFlags.Ephemeral });
+      return;
+    }
+
+    if (requestedMatchId && !match.messageId) {
+      await interaction.reply({ content: '❌ Trận này chưa được vote', flags: MessageFlags.Ephemeral });
       return;
     }
 

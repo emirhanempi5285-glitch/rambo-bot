@@ -20,7 +20,7 @@ jest.unstable_mockModule('discord.js', () => ({
 }));
 
 const { readPlayers, readTournamentData, readTournamentConfig } = await import('./firebase.js');
-const { withErrorHandler, requirePlayer, requireMatches, getChannelId, getTournamentName, findActiveEntry } = await import('./command.js');
+const { withErrorHandler, requirePlayer, requireMatches, getChannelId, getTournamentName, findActiveEntry, resolveMatchSelection } = await import('./command.js');
 
 beforeEach(() => jest.clearAllMocks());
 
@@ -154,6 +154,31 @@ describe('getTournamentName', () => {
   test('defaults to "Tournament" when config is null', async () => {
     readTournamentConfig.mockResolvedValue(null);
     expect(await getTournamentName()).toBe('Tournament');
+  });
+});
+
+describe('resolveMatchSelection', () => {
+  const future = new Date(Date.now() + 3_600_000).toISOString();
+  const past = new Date(Date.now() - 3_600_000).toISOString();
+  const allMatches = [
+    { id: 1, date: future, hasResult: false },
+    { id: 2, date: past, hasResult: false },
+  ];
+
+  test('returns the requested future match when match-id is provided', () => {
+    expect(resolveMatchSelection(allMatches, 1)).toMatchObject({ id: 1, date: future });
+  });
+
+  test('falls back to the next upcoming match when no match-id is provided', () => {
+    expect(resolveMatchSelection(allMatches, null)).toMatchObject({ id: 1 });
+  });
+
+  test('returns null when the requested match does not exist', () => {
+    expect(resolveMatchSelection(allMatches, 99)).toBeNull();
+  });
+
+  test('returns null when the requested match is already in the past', () => {
+    expect(resolveMatchSelection(allMatches, 2)).toBeNull();
   });
 });
 

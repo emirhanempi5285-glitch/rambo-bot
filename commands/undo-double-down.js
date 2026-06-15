@@ -5,7 +5,10 @@ import { pickLine } from '../utils/flavor.js';
 
 export const data = new SlashCommandBuilder()
   .setName('undo-double-down')
-  .setDescription('Sợ rồi hả? Huỷ double-down trước giờ đá');
+  .setDescription('Sợ rồi hả? Huỷ double-down trước giờ đá')
+  .addIntegerOption(option => option.setName('match-id')
+    .setDescription('ID trận muốn huỷ double-down, nếu không chọn sẽ tự động chọn trận sắp tới nhất')
+    .setRequired(false));
 
 const pendingUsers = new Set();
 
@@ -25,8 +28,21 @@ export const execute = withErrorHandler(async (interaction) => {
     const allMatches = await requireMatches(interaction);
     if (!allMatches) return;
 
+    const requestedMatchId = interaction.options.get('match-id')?.value;
     const myWagers = await readUserWagers(userId);
-    const found = findActiveEntry(myWagers, allMatches, (wager) => wager.doubleDown);
+
+    let found = null;
+    if (requestedMatchId !== undefined && requestedMatchId !== null) {
+      const matchId = Number(requestedMatchId);
+      const entry = myWagers?.[matchId];
+      const match = allMatches.find((item) => item.id === matchId);
+
+      if (entry?.doubleDown && match && Date.parse(match.date) > Date.now()) {
+        found = { matchId, match, entry };
+      }
+    } else {
+      found = findActiveEntry(myWagers, allMatches, (wager) => wager.doubleDown);
+    }
 
     if (!found) {
       const embed = new EmbedBuilder()

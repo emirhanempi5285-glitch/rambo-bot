@@ -6,7 +6,10 @@ import { pickLine } from '../utils/flavor.js';
 
 export const data = new SlashCommandBuilder()
   .setName('random')
-  .setDescription('Giao số phận cho ông trời — random thay vì bị gán đội ít vote nhất');
+  .setDescription('Giao số phận cho ông trời — random thay vì bị gán đội ít vote nhất')
+  .addIntegerOption(option => option.setName('match-id')
+    .setDescription('ID trận muốn bật random, nếu không chọn sẽ tự động chọn trận sắp tới nhất')
+    .setRequired(false));
 
 const pendingUsers = new Set();
 
@@ -26,10 +29,21 @@ export const execute = withErrorHandler(async (interaction) => {
     const allMatches = await requireMatches(interaction);
     if (!allMatches) return;
 
-    const match = findNextMatch(allMatches);
-    if (!match) {
-      await interaction.reply({ content: '❌ Không có trận nào sắp tới.', flags: MessageFlags.Ephemeral });
-      return;
+    const requestedMatchId = interaction.options.get('match-id')?.value;
+    let match;
+
+    if (requestedMatchId !== undefined && requestedMatchId !== null) {
+      match = allMatches.find((item) => item.id === Number(requestedMatchId));
+      if (!match) {
+        await interaction.reply({ content: `❌ Không tìm thấy trận #${requestedMatchId} đang chờ đá.`, flags: MessageFlags.Ephemeral });
+        return;
+      }
+    } else {
+      match = findNextMatch(allMatches);
+      if (!match) {
+        await interaction.reply({ content: '❌ Không có trận nào sắp tới.', flags: MessageFlags.Ephemeral });
+        return;
+      }
     }
 
     const matchId = match.id;

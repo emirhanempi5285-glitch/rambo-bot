@@ -9,7 +9,10 @@ export const data = new SlashCommandBuilder()
   .setDescription('Nguyền một người ở trận tới — người đó sai thì bạn ăn 5 điểm!')
   .addUserOption(option => option.setName('player')
     .setDescription('Chọn nạn nhân')
-    .setRequired(true));
+    .setRequired(true))
+  .addIntegerOption(option => option.setName('match-id')
+    .setDescription('ID trận muốn nguyền')
+    .setRequired(false));
 
 const pendingUsers = new Set();
 
@@ -43,14 +46,28 @@ export const execute = withErrorHandler(async (interaction) => {
     const allMatches = await requireMatches(interaction);
     if (!allMatches) return;
 
-    const nextMatch = findNextMatch(allMatches);
-    if (!nextMatch) {
-      await interaction.reply({ content: '❌ Không có trận đấu sắp tới để nguyền.', flags: MessageFlags.Ephemeral });
-      return;
+    const requestedMatchId = interaction.options.get('match-id')?.value;
+    let match;
+
+    if (requestedMatchId !== undefined && requestedMatchId !== null) {
+      match = allMatches.find((item) => item.id === Number(requestedMatchId));
+      if (!match) {
+        await interaction.reply({ content: `❌ Không tìm thấy trận #${requestedMatchId} đang chờ đá.`, flags: MessageFlags.Ephemeral });
+        return;
+      }
+      if (!match.messageId) {
+        await interaction.reply({ content: '❌ Trận này chưa được vote', flags: MessageFlags.Ephemeral });
+        return;
+      }
+    } else {
+      match = findNextMatch(allMatches);
+      if (!match) {
+        await interaction.reply({ content: '❌ Không có trận đấu sắp tới để nguyền.', flags: MessageFlags.Ephemeral });
+        return;
+      }
     }
 
-    const matchId = nextMatch.id;
-    const match = nextMatch;
+    const matchId = match.id;
 
     const curses = await readCurses();
     if (curses[matchId]?.[curserId]) {

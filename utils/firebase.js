@@ -38,7 +38,8 @@ export async function updateMatchResult(matchIndex, homeScore, awayScore, extraF
   try {
     const ref = db.ref(`tournament/matches/${matchIndex}`);
     const result = await ref.transaction((match) => {
-      if (match === null || match.hasResult) return;
+      if (match === null) return match;
+      if (match.hasResult) return;
       return {
         ...match,
         hasResult: true,

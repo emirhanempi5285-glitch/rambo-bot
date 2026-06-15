@@ -5,7 +5,10 @@ import { pickLine } from '../utils/flavor.js';
 
 export const data = new SlashCommandBuilder()
   .setName('uncurse')
-  .setDescription('Hối hận rồi? Gỡ bùa trước giờ đá');
+  .setDescription('Hối hận rồi? Gỡ bùa trước giờ đá')
+  .addIntegerOption(option => option.setName('match-id')
+    .setDescription('ID trận muốn gỡ bùa, nếu không chọn sẽ tự động chọn trận sắp tới nhất')
+    .setRequired(false));
 
 const pendingUsers = new Set();
 
@@ -25,8 +28,23 @@ export const execute = withErrorHandler(async (interaction) => {
     const allMatches = await requireMatches(interaction);
     if (!allMatches) return;
 
+    const requestedMatchId = interaction.options.get('match-id')?.value;
     const curses = await readCurses();
-    const found = findActiveEntry(curses, allMatches, (matchCurses) => !!matchCurses[userId]);
+
+    let found = null;
+    if (requestedMatchId !== undefined && requestedMatchId !== null) {
+      const matchId = Number(requestedMatchId);
+      const match = allMatches.find((item) => item.id === matchId);
+      const entry = curses?.[matchId]?.[userId];
+
+      if (entry && match && Date.parse(match.date) > Date.now()) {
+        found = { matchId, match, entry: { [userId]: entry } };
+      }
+    }
+
+    if (!found) {
+      found = findActiveEntry(curses, allMatches, (matchCurses) => !!matchCurses[userId]);
+    }
 
     if (!found) {
       const embed = new EmbedBuilder()

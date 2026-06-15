@@ -1,6 +1,7 @@
 import { EmbedBuilder, MessageFlags } from 'discord.js';
 import { readPlayers, readTournamentData, readTournamentConfig } from './firebase.js';
 import logger from './logger.js';
+import { findNextMatch } from './helper.js';
 
 export function withErrorHandler(fn) {
   return async (interaction) => {
@@ -48,6 +49,24 @@ export async function getChannelId() {
 export async function getTournamentName() {
   const config = await readTournamentConfig();
   return config?.name || 'Tournament';
+}
+
+export function resolveMatchSelection(allMatches, requestedMatchId) {
+  const matches = Array.isArray(allMatches) ? allMatches : [];
+
+  if (Number.isInteger(requestedMatchId)) {
+    const match = matches.find((item) => item.id === requestedMatchId);
+    if (!match) return null;
+
+    const now = Date.now();
+    if (match.hasResult || Date.parse(match.date) <= now) {
+      return null;
+    }
+
+    return match;
+  }
+
+  return findNextMatch(matches);
 }
 
 export function findActiveEntry(entries, allMatches, filterFn) {
