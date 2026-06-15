@@ -1022,6 +1022,7 @@ async function calculateMatchesOnce(matches, client) {
         completedMatches,
         votes: votingObj,
         wagers,
+        curses,
         existingBadges,
       });
 
