@@ -2,50 +2,137 @@ import { getWinner, getMatchDay, getMatchVote, getMatchVotes } from './helper.js
 import { awardBadge } from './firebase.js';
 import logger from './logger.js';
 
-export const BADGE_DEFS = [
-  { id: 'first_blood', icon: '🩸', name: 'Máu Đầu', desc: 'Đúng ngay lần đầu tiên' },
-  { id: 'facepalm', icon: '🤦', name: 'Úi Dồi Ôi', desc: 'Sai dự đoán lần đầu' },
-  { id: 'lucky_draw', icon: '🍀', name: 'Hoà Có Lời', desc: 'Đoán đúng 1 trận hoà' },
-  { id: 'draw_addict', icon: '🧃', name: 'Nghiện Hoà', desc: 'Chọn hoà 5 lần' },
-  { id: 'allergic_to_draws', icon: '🤧', name: 'Dị Ứng Hoà', desc: 'Không chọn hoà trong 10 trận' },
-  { id: 'oracle', icon: '🔮', name: 'Thầy Bói', desc: 'Đúng 5 trận liền' },
-  { id: 'on_fire', icon: '🔥', name: 'Cháy', desc: 'Đúng 3 trận liền' },
-  { id: 'mini_streak', icon: '✨', name: 'Vào Nhịp', desc: 'Đúng 2 trận liền' },
-  { id: 'sharpshooter', icon: '🎯', name: 'Thiện Xạ', desc: 'Dự đoán đúng 10 trận' },
-  { id: 'draw_whisperer', icon: '🤝', name: 'Thánh Hoà', desc: 'Đoán đúng 3 trận hoà' },
-  { id: 'legendary_streak', icon: '👑', name: 'Bất Bại', desc: 'Đúng 7 trận liền' },
-  { id: 'underdog', icon: '🐺', name: 'Sói Đơn Độc', desc: 'Đúng 3 lần khi ít người chọn' },
-  { id: 'brave_call', icon: '🦊', name: 'Dám Chọn', desc: 'Đúng 1 lần khi ít người chọn' },
-  { id: 'hipster', icon: '🕶️', name: 'Không Theo Trend', desc: 'Chọn cửa ít người 5 lần' },
-  { id: 'bandwagon', icon: '🚌', name: 'Xe Buýt Đông Người', desc: 'Chọn theo số đông 5 lần' },
-  { id: 'fan_club', icon: '📣', name: 'Hội Cổ Động Viên', desc: 'Chọn cùng một đội 3 lần' },
-  { id: 'bounce_back', icon: '🔁', name: 'Trở Lại', desc: 'Đúng ngay sau một trận sai' },
-  { id: 'all_in_rookie', icon: '🎲', name: 'Tập Tất Tay', desc: 'Xài double-down lần đầu' },
-  { id: 'clutch_player', icon: '⚡', name: 'Đánh Là Trúng', desc: 'Double-down đúng 3 lần' },
-  { id: 'double_oops', icon: '🫠', name: 'Gấp Đôi Nỗi Đau', desc: 'Double-down sai 1 lần' },
-  { id: 'hex_master', icon: '🧿', name: 'Bùa Linh', desc: 'Nguyền trúng 1 lần' },
-  { id: 'karma_boomerang', icon: '🪃', name: 'Nghiệp Quật', desc: 'Nguyền bị phản damage 1 lần' },
-  { id: 'curse_magnet', icon: '🧲', name: 'Nam Châm Tâm Linh', desc: 'Bị nguyền 3 lần' },
-  { id: 'clean_escape', icon: '🕊️', name: 'Né Bùa', desc: 'Bị nguyền nhưng vẫn đoán đúng' },
-  { id: 'voodoo_doll', icon: '🪆', name: 'Búp Bê Voodoo', desc: 'Nguyền cùng một người 3 lần' },
-  { id: 'friendly_fire', icon: '🤝', name: 'Bắn Nhầm Đồng Đội', desc: 'Nguyền người chọn giống mình' },
-  { id: 'bankrupt', icon: '💀', name: 'Vỡ Nợ', desc: 'Âm điểm' },
-  { id: 'comeback', icon: '🦅', name: 'Hồi Sinh', desc: 'Từ âm điểm leo lên dương' },
+const MILESTONE_BADGES = {
+  win_count: {
+    10: { id: 'sharpshooter', icon: '🎯', name: 'Thiện Xạ', desc: 'Đúng 10 trận' },
+    40: { id: 'prediction_master', icon: '🧠', name: 'Bậc Thầy', desc: 'Đúng 40 trận' },
+    50: { id: 'high_prophet', icon: '🧙', name: 'Tiên Tri', desc: 'Đúng 50 trận' },
+    60: { id: 'predictor_champion', icon: '🏆', name: 'Vua Dự Đoán', desc: 'Đúng 60 trận' },
+    70: { id: 'predictor_god', icon: '👼', name: 'Thần Thánh', desc: 'Đúng 70 trận' },
+  },
+  win_streak: {
+    1: { id: 'first_blood', icon: '🩸', name: 'Máu Đầu', desc: 'Đúng lần đầu tiên' },
+    2: { id: 'mini_streak', icon: '✨', name: 'Vào Nhịp', desc: 'Đúng 2 trận liền' },
+    3: { id: 'on_fire', icon: '🔥', name: 'Cháy', desc: 'Đúng 3 trận liền' },
+    5: { id: 'oracle', icon: '🔮', name: 'Thầy Bói', desc: 'Đúng 5 trận liền' },
+    7: { id: 'legendary_streak', icon: '👑', name: 'Bất Bại', desc: 'Đúng 7 trận liền' },
+    10: { id: 'immortal_run', icon: '🌪️', name: 'Bất Tử', desc: 'Đúng 10 trận liền' },
+  },
+  loss_count: {
+    5: { id: 'anti_oracle', icon: '🙃', name: 'Thầy Bói Ngược', desc: 'Sai 5 trận' },
+    40: { id: 'harbinger', icon: '🌑', name: 'Điềm Gở', desc: 'Sai 40 trận' },
+    50: { id: 'bane', icon: '💊', name: 'Tai Ương', desc: 'Sai 50 trận' },
+    60: { id: 'doomsayer', icon: '💥', name: 'Thảm Hoạ', desc: 'Sai 60 trận' },
+    70: { id: 'reaper', icon: '😈', name: 'Thần Chết', desc: 'Sai 70 trận' },
+  },
+  loss_streak: {
+    1: { id: 'facepalm', icon: '🤦', name: 'Úi Dồi Ôi', desc: 'Sai lần đầu tiên' },
+    3: { id: 'rough_patch', icon: '🌧️', name: 'Ngày Mưa', desc: 'Sai 3 trận liền' },
+    5: { id: 'free_fall', icon: '🕳️', name: 'Rơi Tự Do', desc: 'Sai 5 trận liền' },
+    7: { id: 'comet', icon: '☄️', name: 'Sao Chổi', desc: 'Sai 7 trận liền' },
+    10: { id: 'extinction', icon: '🦖', name: 'Tuyệt Chủng', desc: 'Sai 10 trận liền' },
+  },
+  switch_streak: {
+    2: { id: 'bounce_back', icon: '🔁', name: 'Trở Lại', desc: 'Đúng ngay sau một trận sai' },
+    4: { id: 'ping_pong', icon: '🏓', name: 'Tâm Lý Bất Ổn', desc: 'Đúng sai xen kẽ 4 trận liền' },
+    8: { id: 'mood_swings', icon: '🛝', name: 'Thất Thường', desc: 'Đúng sai xen kẽ 8 trận liền' },
+    10: { id: 'glider', icon: '🎢', name: 'Tàu Lượn', desc: 'Đúng sai xen kẽ 10 trận liền' },
+  },
+  draw_count: {
+    5: { id: 'draw_addict', icon: '🧃', name: 'Nghiện Hoà', desc: 'Chọn hoà 5 lần' },
+    20: { id: 'peacekeeper', icon: '🕊️', name: 'Sứ Giả Hoà Bình', desc: 'Chọn hoà 20 lần' },
+    30: { id: 'diplomat', icon: '🤵‍♂️', name: 'Nhà Ngoại Giao', desc: 'Chọn hoà 30 lần' },
+    50: { id: 'switzerland', icon: '🇨🇭', name: 'Thuỵ Sĩ', desc: 'Chọn hoà 50 lần' },
+  },
+  draw_win_count: {
+    1: { id: 'lucky_draw', icon: '🍀', name: 'Hoà Có Lời', desc: 'Đúng 1 trận hoà' },
+    3: { id: 'draw_whisperer', icon: '🟰', name: 'Thánh Hoà', desc: 'Đúng 3 trận hoà' },
+    10: { id: 'draw_specialist', icon: '🫂', name: 'Bậc Thầy Hoà Giải', desc: 'Đúng 10 trận hoà' },
+    20: { id: 'draw_master', icon: '⚖️', name: 'Luật Sư', desc: 'Đúng 20 trận hoà' },
+    30: { id: 'draw_oracle', icon: '☮️', name: 'Nobel Hoà Bình', desc: 'Đúng 30 trận hoà' },
+  },
+  draw_loss_count: {
+    3: { id: 'draw_bait', icon: '🪤', name: 'Bẫy Hoà', desc: 'Sai 3 trận hoà' },
+    10: { id: 'draw_copium', icon: '🤞', name: 'Người Tích Cực', desc: 'Sai 10 trận hoà' },
+    20: { id: 'draw_hopeless', icon: '🪨', name: 'Cố Chấp', desc: 'Sai 20 trận hoà' },
+    30: { id: 'draw_delusion', icon: '🫧', name: 'Ảo Tưởng', desc: 'Sai 30 trận hoà' },
+  },
+  majority_count: {
+    5: { id: 'bandwagon', icon: '🚌', name: 'Xe Buýt Đông Người', desc: 'Chọn theo số đông 5 lần' },
+    30: { id: 'copycat', icon: '🦜', name: 'Bắt Chước', desc: 'Chọn theo số đông 30 lần' },
+    50: { id: 'crowd_favorite', icon: '🏛️', name: 'Ý Dân', desc: 'Chọn theo số đông 50 lần' },
+    70: { id: 'npc', icon: '🤖', name: 'NPC', desc: 'Chọn theo số đông 70 lần' },
+  },
+  minority_count: {
+    5: { id: 'hipster', icon: '🕶️', name: 'Không Theo Trend', desc: 'Chọn cửa ít người 5 lần' },
+    30: { id: 'maverick', icon: '🦨', name: 'Kẻ Phá Cách', desc: 'Chọn cửa ít người 30 lần' },
+    40: { id: 'black_sheep', icon: '🐑', name: 'Cừu Đen', desc: 'Chọn cửa ít người 40 lần' },
+    50: { id: 'rebel', icon: '🛡️', name: 'Phản Động', desc: 'Chọn cửa ít người 50 lần' },
+  },
+  minority_win_count: {
+    1: { id: 'brave_call', icon: '🦊', name: 'Dám Chọn', desc: 'Đúng 1 lần khi ít người chọn' },
+    3: { id: 'underdog', icon: '🐺', name: 'Sói Đơn Độc', desc: 'Đúng 3 lần khi ít người chọn' },
+    20: { id: 'phoenix_pick', icon: '🐦‍🔥', name: 'Phượng Hoàng', desc: 'Đúng 20 lần khi ít người chọn' },
+    30: { id: 'unicorn', icon: '🦄', name: 'Kỳ Lân', desc: 'Đúng 30 lần khi ít người chọn' },
+  },
+  double_down_count: {
+    1: { id: 'all_in_rookie', icon: '🎲', name: 'Tập Tất Tay', desc: 'Double-down lần đầu' },
+    5: { id: 'double_trouble', icon: '⏫', name: 'Double Trouble', desc: 'Double-down 5 lần' },
+    10: { id: 'high_roller', icon: '💸', name: 'Tất Tay', desc: 'Double-down 10 lần' },
+    20: { id: 'jackpot', icon: '🍯', name: 'Nổ Hũ', desc: 'Double-down 20 lần' },
+  },
+  double_down_win_count: {
+    3: { id: 'clutch_player', icon: '⚡', name: 'Đánh Là Trúng', desc: 'Double-down đúng 3 lần' },
+    5: { id: 'poker_face', icon: '♠️', name: 'Quách Tỉnh', desc: 'Double-down đúng 5 lần' },
+    10: { id: 'casino_king', icon: '🎰', name: 'Vua Bài', desc: 'Double-down đúng 10 lần' },
+  },
+  double_down_loss_count: {
+    1: { id: 'double_oops', icon: '🫠', name: 'Gấp Đôi Nỗi Đau', desc: 'Double-down sai 1 lần' },
+    5: { id: 'broken_bankroll', icon: '📉', name: 'Cháy Tài Khoản', desc: 'Double-down sai 5 lần' },
+    10: { id: 'penniless', icon: '🪦', name: 'Bay Màu', desc: 'Double-down sai 10 lần' },
+  },
+  curse_received_count: {
+    3: { id: 'curse_magnet', icon: '🧲', name: 'Nam Châm Tâm Linh', desc: 'Bị nguyền 3 lần' },
+    7: { id: 'jinxed', icon: '🐈‍⬛', name: 'Vía Nặng', desc: 'Bị nguyền 7 lần' },
+    15: { id: 'haunted', icon: '👻', name: 'Ma Ám', desc: 'Bị nguyền 15 lần' },
+  },
+  curse_sent_count: {
+    3: { id: 'voodoo_doll', icon: '🪆', name: 'Búp Bê Voodoo', desc: 'Nguyền một người 3 lần' },
+    7: { id: 'professional_hater', icon: '🗣️', name: 'Cà Khịa', desc: 'Nguyền một người 7 lần' },
+    15: { id: 'arch_nemesis', icon: '🥷', name: 'Kẻ Thù Truyền Kiếp', desc: 'Nguyền một người 15 lần' },
+  },
+  curse_success_count: {
+    1: { id: 'hex_master', icon: '🧿', name: 'Bùa Linh', desc: 'Nguyền trúng 1 lần' },
+    7: { id: 'miraculous', icon: '🧞‍♂️', name: 'Linh Ứng', desc: 'Nguyền trúng 7 lần' },
+    15: { id: 'dark_sorcerer', icon: '👹', name: 'Phù Thủy Hắc Ám', desc: 'Nguyền trúng 15 lần' },
+  },
+  curse_fail_count: {
+    1: { id: 'karma_boomerang', icon: '🪃', name: 'Nghiệp Quật', desc: 'Nguyền bị phản damage 1 lần' },
+    7: { id: 'curse_backfire', icon: '💫', name: 'Phản Phệ', desc: 'Nguyền bị phản damage 7 lần' },
+    15: { id: 'skill_issue', icon: '🦽', name: 'Vấn Đề Kỹ Năng', desc: 'Nguyền bị phản damage 15 lần' },
+  },
+  team_pick_count: {
+    3: { id: 'fan_club', icon: '📣', name: 'Hội Cổ Động Viên', desc: 'Chọn một đội 3 lần' },
+    5: { id: 'super_fan', icon: '🪭', name: 'Fan Cứng', desc: 'Chọn một đội 5 lần' },
+    8: { id: 'loyal_fan', icon: '🥅', name: 'Trung Thành', desc: 'Chọn một đội 8 lần' },
+  },
+  money_count: {
+    1: { id: 'bankrupt', icon: '💀', name: 'Vỡ Nợ', desc: 'Âm điểm' },
+    2: { id: 'comeback', icon: '🦅', name: 'Hồi Sinh', desc: 'Từ âm điểm leo lên dương' }
+  },
+};
+
+export const SINGLE_BADGES_DEFS = [
   { id: 'perfect_day', icon: '💎', name: 'Ngày Hoàn Hảo', desc: 'Đúng hết mọi trận trong ngày' },
-  { id: 'double_trouble', icon: '⏫', name: 'Double Trouble', desc: 'Xài double-down 5 lần' },
-  { id: 'high_roller', icon: '💸', name: 'Tất Tay', desc: 'Xài double-down 10 lần' },
+  { id: 'clean_escape', icon: '🕊️', name: 'Né Bùa', desc: 'Bị nguyền nhưng vẫn đoán đúng' },
+  { id: 'friendly_fire', icon: '🤝', name: 'Bắn Nhầm Đồng Đội', desc: 'Nguyền người chọn giống mình' },
   { id: 'streak_breaker', icon: '💔', name: 'Gãy Chuỗi', desc: 'Sai sau khi đúng 3+ trận liền' },
-  { id: 'rough_patch', icon: '🌧️', name: 'Ngày Mưa', desc: 'Sai 3 trận liền' },
-  { id: 'free_fall', icon: '🕳️', name: 'Rơi Tự Do', desc: 'Sai 5 trận liền' },
-  { id: 'anti_oracle', icon: '🙃', name: 'Thầy Bói Ngược', desc: 'Sai 5 trận tổng cộng' },
-  { id: 'draw_bait', icon: '🪤', name: 'Bẫy Hoà', desc: 'Chọn hoà sai 3 lần' },
-  { id: 'homebody', icon: '🏠', name: 'Đội Nhà Là Nhất', desc: 'Chọn đội sân nhà 5 lần' },
-  { id: 'tourist', icon: '🧳', name: 'Khách Ruột', desc: 'Chọn đội sân khách 5 lần' },
-  { id: 'ping_pong', icon: '🏓', name: 'Tâm Lý Bất Ổn', desc: 'Đúng sai xen kẽ 4 trận liền' },
-  { id: 'coin_tosser', icon: '🪙', name: 'Tung Đồng Xu', desc: 'Đúng ít nhất 5 và sai ít nhất 5 trận' },
 ];
 
-const BADGE_MAP = Object.fromEntries(BADGE_DEFS.map((b) => [b.id, b]));
+export const MILESTONE_TYPES = Object.keys(MILESTONE_BADGES)
+const MILESTONE_BADGE_DEFS = Object.entries(MILESTONE_BADGES).flatMap(([type, ranks]) => Object.entries(ranks).flatMap(([rank, badge]) => ({ ...badge, type, rank })));
+export const BADGE_DEFS = [...MILESTONE_BADGE_DEFS, ...SINGLE_BADGES_DEFS];
+export const BADGE_MAP = Object.fromEntries(BADGE_DEFS.map((b) => [b.id, b]));
 
 /**
  * Check and award new badges for all players after match calculation.
@@ -60,6 +147,7 @@ export async function checkAndAwardBadges({ players, completedMatches, votes, wa
     const playerBadges = existingBadges[userId] || {};
     const has = (id) => id in playerBadges;
 
+    const milestones = Object.fromEntries(MILESTONE_TYPES.map((type) => [type, 0]));
     const results = [];
     const matchDays = {};
     const userWagers = wagers?.[userId] || {};
@@ -72,122 +160,58 @@ export async function checkAndAwardBadges({ players, completedMatches, votes, wa
 
       const isCorrect = userVote === winner;
       const minorityPick = isMinorityPick(votes, key, match.messageId, userVote);
+      const majorityPick = isMajorityPick(votes, key, match.messageId, userVote);
+      const doubleDown = userWagers?.[match.id]?.doubleDown === true;
       results.push({
         matchId: match.id,
         isCorrect,
         winner,
         vote: userVote,
-        home: match.home,
-        away: match.away,
-        minorityPick,
-        majorityPick: isMajorityPick(votes, key, match.messageId, userVote),
-        doubleDown: userWagers?.[match.id]?.doubleDown === true,
-        date: match.date,
       });
-
-      if (isCorrect && minorityPick) {
-        results[results.length - 1].minorityWin = true;
-      }
 
       const day = getMatchDay(match.date);
       if (!matchDays[day]) matchDays[day] = [];
       matchDays[day].push(isCorrect);
+
+      const addMilestone = (prefix = "") => {
+        milestones[prefix + 'count']++
+        milestones[prefix + 'win_count'] += +isCorrect;
+        milestones[prefix + 'loss_count'] += +!isCorrect;
+      }
+      addMilestone();
+      if (userVote === 'draw') addMilestone('draw_');
+      if (minorityPick) addMilestone('minority_');
+      if (majorityPick) addMilestone('majority_');
+      if (doubleDown) addMilestone('double_down_');
     }
 
     const earned = [];
 
-    if (!has('first_blood') && results.some((r) => r.isCorrect)) {
-      earned.push('first_blood');
+    const curseStats = getCurseStats(userId, players, completedMatches, votes, curses);
+    milestones.curse_received_count = curseStats.received;
+    milestones.curse_sent_count = curseStats.maxSameTarget;
+    milestones.curse_success_count = curseStats.wins;
+    milestones.curse_fail_count = curseStats.backfires;
+    milestones.win_streak = longestStreak(results, true);
+    milestones.loss_streak = longestStreak(results, false);
+    milestones.switch_streak = longestAlternating(results);
+    milestones.team_pick_count = mostCommonVoteCount(results);
+    milestones.money_count = getMoneyMilestoneRank(players[userId]);
+
+    const userHighest = getPlayerHighestMilestone(playerBadges);
+    for (const type of Object.keys(MILESTONE_BADGES)) {
+      const rank = milestones[type] || 0;
+      const badge = MILESTONE_BADGES[type]?.[rank];
+      const currentHighest = userHighest[type] || 0
+      if (badge && currentHighest < rank && !playerBadges[badge.id]) earned.push(badge.id);
     }
 
-    if (!has('facepalm') && results.some((r) => !r.isCorrect)) {
-      earned.push('facepalm');
-    }
-
-    const maxWinStreak = longestStreak(results, true);
-    if (!has('legendary_streak') && maxWinStreak >= 7) earned.push('legendary_streak');
-    if (!has('oracle') && maxWinStreak >= 5) earned.push('oracle');
-    if (!has('on_fire') && maxWinStreak >= 3) earned.push('on_fire');
-    if (!has('mini_streak') && maxWinStreak >= 2) earned.push('mini_streak');
-
-    const maxLossStreak = longestStreak(results, false);
-    if (!has('free_fall') && maxLossStreak >= 5) earned.push('free_fall');
-    if (!has('rough_patch') && maxLossStreak >= 3) earned.push('rough_patch');
-
+    // single badges
+    if (!has('clean_escape') && curseStats.survived >= 1) earned.push('clean_escape');
+    if (!has('friendly_fire') && curseStats.samePickCurses >= 1) earned.push('friendly_fire');
     if (!has('streak_breaker') && hasStreakThenLoss(results, 3)) {
       earned.push('streak_breaker');
     }
-
-    if (!has('bounce_back') && hasLossThenWin(results)) {
-      earned.push('bounce_back');
-    }
-
-    if (!has('ping_pong') && hasAlternatingResults(results, 4)) {
-      earned.push('ping_pong');
-    }
-
-    const correctPicks = results.filter((r) => r.isCorrect).length;
-    if (!has('sharpshooter') && correctPicks >= 10) earned.push('sharpshooter');
-
-    const wrongPicks = results.filter((r) => !r.isCorrect).length;
-    if (!has('anti_oracle') && wrongPicks >= 5) earned.push('anti_oracle');
-    if (!has('coin_tosser') && correctPicks >= 5 && wrongPicks >= 5) earned.push('coin_tosser');
-
-    const correctDraws = results.filter((r) => r.isCorrect && r.winner === 'draw').length;
-    if (!has('lucky_draw') && correctDraws >= 1) earned.push('lucky_draw');
-    if (!has('draw_whisperer') && correctDraws >= 3) earned.push('draw_whisperer');
-
-    const drawPicks = results.filter((r) => r.vote === 'draw').length;
-    if (!has('draw_addict') && drawPicks >= 5) earned.push('draw_addict');
-    if (!has('allergic_to_draws') && results.length >= 10 && drawPicks === 0) earned.push('allergic_to_draws');
-
-    const wrongDraws = results.filter((r) => !r.isCorrect && r.vote === 'draw').length;
-    if (!has('draw_bait') && wrongDraws >= 3) earned.push('draw_bait');
-
-    const homePicks = results.filter((r) => r.vote === r.home).length;
-    if (!has('homebody') && homePicks >= 5) earned.push('homebody');
-
-    const awayPicks = results.filter((r) => r.vote === r.away).length;
-    if (!has('tourist') && awayPicks >= 5) earned.push('tourist');
-
-    const maxSameTeamPicks = mostCommonVoteCount(results);
-    if (!has('fan_club') && maxSameTeamPicks >= 3) earned.push('fan_club');
-
-    const correctDoubleDowns = results.filter((r) => r.isCorrect && r.doubleDown).length;
-    if (!has('clutch_player') && correctDoubleDowns >= 3) earned.push('clutch_player');
-
-    const wrongDoubleDowns = results.filter((r) => !r.isCorrect && r.doubleDown).length;
-    if (!has('double_oops') && wrongDoubleDowns >= 1) earned.push('double_oops');
-
-    const ddCount = Object.values(userWagers).filter((w) => w.doubleDown).length;
-    if (!has('high_roller') && ddCount >= 10) earned.push('high_roller');
-
-    const minorityWins = results.filter((r) => r.minorityWin).length;
-    if (!has('brave_call') && minorityWins >= 1) earned.push('brave_call');
-    if (!has('underdog') && minorityWins >= 3) earned.push('underdog');
-
-    const minorityPicks = results.filter((r) => r.minorityPick).length;
-    if (!has('hipster') && minorityPicks >= 5) earned.push('hipster');
-
-    const majorityPicks = results.filter((r) => r.majorityPick).length;
-    if (!has('bandwagon') && majorityPicks >= 5) earned.push('bandwagon');
-
-    const curseStats = getCurseStats(userId, players, completedMatches, votes, curses);
-    if (!has('hex_master') && curseStats.wins >= 1) earned.push('hex_master');
-    if (!has('karma_boomerang') && curseStats.backfires >= 1) earned.push('karma_boomerang');
-    if (!has('curse_magnet') && curseStats.received >= 3) earned.push('curse_magnet');
-    if (!has('clean_escape') && curseStats.survived >= 1) earned.push('clean_escape');
-    if (!has('voodoo_doll') && curseStats.maxSameTarget >= 3) earned.push('voodoo_doll');
-    if (!has('friendly_fire') && curseStats.samePickCurses >= 1) earned.push('friendly_fire');
-
-    if (!has('bankrupt') && players[userId].points < 0) {
-      earned.push('bankrupt');
-    }
-
-    if (!has('comeback') && players[userId].hadNegativeBalance && players[userId].points > 0) {
-      earned.push('comeback');
-    }
-
     if (!has('perfect_day')) {
       for (const dayResults of Object.values(matchDays)) {
         if (dayResults.length >= 2 && dayResults.every(Boolean)) {
@@ -197,13 +221,6 @@ export async function checkAndAwardBadges({ players, completedMatches, votes, wa
       }
     }
 
-    if (!has('double_trouble') && ddCount >= 5) {
-      earned.push('double_trouble');
-    }
-
-    if (!has('all_in_rookie') && ddCount >= 1) {
-      earned.push('all_in_rookie');
-    }
 
     if (earned.length > 0) {
       newBadges[userId] = [];
@@ -231,10 +248,10 @@ export function formatBadges(storedBadges) {
 }
 
 export function formatBadgesDetailed(storedBadges) {
-  if (!storedBadges || Object.keys(storedBadges).length === 0) return '*Chưa có gì cả*';
-  return Object.keys(storedBadges)
-    .filter((id) => id in BADGE_MAP)
-    .map((id) => `${BADGE_MAP[id].icon} **${BADGE_MAP[id].name}** — ${BADGE_MAP[id].desc}`)
+  if (!storedBadges?.length) return '*Chưa có gì cả*';
+  return storedBadges
+    .filter(({ id }) => id in BADGE_MAP)
+    .map(({ id }) => `${BADGE_MAP[id].icon} **${BADGE_MAP[id].name}** — ${BADGE_MAP[id].desc}`)
     .join('\n');
 }
 
@@ -282,24 +299,43 @@ function hasStreakThenLoss(results, minStreak) {
   return false;
 }
 
-function hasLossThenWin(results) {
-  for (let i = 1; i < results.length; i++) {
-    if (!results[i - 1].isCorrect && results[i].isCorrect) return true;
-  }
-  return false;
-}
 
-function hasAlternatingResults(results, minLength) {
-  let streak = 1;
-  for (let i = 1; i < results.length; i++) {
-    if (results[i].isCorrect !== results[i - 1].isCorrect) {
-      streak++;
-      if (streak >= minLength) return true;
+function longestAlternating(results) {
+  let max = 0;
+  let streak = 0;
+  let previous = null;
+  for (const result of results) {
+    if (previous === null || result.isCorrect !== previous) {
+      streak += 1;
     } else {
       streak = 1;
     }
+    previous = result.isCorrect;
+    if (streak > max) max = streak;
   }
-  return false;
+  return max;
+}
+
+function getPlayerHighestMilestone(playerBadges) {
+  const result = {}
+  for (const id in playerBadges) {
+    if (!(id in BADGE_MAP)) continue
+    const { type, rank } = BADGE_MAP[id]
+    if (!type) continue
+    result[type] = Math.max(result[type] || 0, rank || 0);
+  }
+  return result;
+}
+
+function getMoneyMilestoneRank({ hadNegativeBalance, points }) {
+  switch (true) {
+    case hadNegativeBalance && points > 0:
+      return 2;
+    case points < 0:
+      return 1;
+    default:
+      return 0;
+  }
 }
 
 function mostCommonVoteCount(results) {
@@ -360,4 +396,18 @@ function getCurseStats(userId, players, completedMatches, votes, curses = {}) {
   }
 
   return stats;
+}
+
+export function categorizeHighestBadges(storedBadges) {
+  const result = { singleBadges: [], milestoneBadges: [] }
+  const highestMilestones = {}
+  for (const id in storedBadges) {
+    if (!(id in BADGE_MAP)) continue
+    const { type, rank } = BADGE_MAP[id]
+    if (!type) result.singleBadges.push(BADGE_MAP[id])
+    else if (rank > (highestMilestones[type]?.rank ?? 0)) highestMilestones[type] = BADGE_MAP[id]
+  }
+  result.milestoneBadges = Object.values(highestMilestones).sort((a, b) => (MILESTONE_TYPES.indexOf(a.type) - MILESTONE_TYPES.indexOf(b.type)))
+
+  return result;
 }

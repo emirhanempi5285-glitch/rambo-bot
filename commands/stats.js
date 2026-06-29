@@ -1,8 +1,8 @@
-import { SlashCommandBuilder, EmbedBuilder, MessageFlags } from 'discord.js';
-import { readTournamentData, readPlayers, readAllVotes, readUserWagers, readPlayerBadges } from '../utils/firebase.js';
-import { BADGE_DEFS, formatBadgesDetailed } from '../utils/badges.js';
-import { getWinner, getMatchVote, VND_FORMATTER } from '../utils/helper.js';
-import { withErrorHandler, getTournamentName } from '../utils/command.js';
+import { EmbedBuilder, MessageFlags, SlashCommandBuilder } from 'discord.js';
+import { categorizeHighestBadges, formatBadgesDetailed, MILESTONE_TYPES, SINGLE_BADGES_DEFS } from '../utils/badges.js';
+import { getTournamentName, withErrorHandler } from '../utils/command.js';
+import { readAllVotes, readPlayerBadges, readPlayers, readTournamentData, readUserWagers } from '../utils/firebase.js';
+import { getMatchVote, getWinner, VND_FORMATTER } from '../utils/helper.js';
 
 export const data = new SlashCommandBuilder()
   .setName('stats')
@@ -87,19 +87,23 @@ export const execute = withErrorHandler(async (interaction) => {
   if (recent.length > 0) {
     const lines = recent.map((r) => {
       const icon = r.correct ? '👑' : '🤡';
-      const autoLabel = r.hasRandom ? '🎲 random' : '🤖 auto';
-      const voteLabel = r.auto ? autoLabel : `vote **${r.vote.toUpperCase()}**`;
-      return `${icon} #${r.matchId} ${r.home.toUpperCase()} vs ${r.away.toUpperCase()} — ${voteLabel}`;
+      const autoLabel = r.hasRandom ? ' — 🎲 random' : ' — 🤖 auto';
+      const labelVote = (team) => (team === r.vote ? `**${team.toUpperCase()}**` : team.toUpperCase());
+      return `${icon} #${r.matchId} ${labelVote(r.home)} vs ${labelVote(r.away)}${r.auto ? autoLabel : ''}`;
     });
-    embed.addFields({ name: '🕐 Mấy trận gần đây', value: lines.join('\n'), inline: false });
+    embed.addFields({ name: '🕐 Gần đây', value: lines.join('\n'), inline: false });
   }
 
   const storedBadges = await readPlayerBadges(userId);
-  const badgeIds = new Set(BADGE_DEFS.map((badge) => badge.id));
-  const earnedBadgeCount = Object.keys(storedBadges || {}).filter((id) => badgeIds.has(id)).length;
+  const { singleBadges, milestoneBadges } = categorizeHighestBadges(storedBadges);
   embed.addFields({
-    name: `🏅 Huy hiệu (${earnedBadgeCount}/${BADGE_DEFS.length})`,
-    value: formatBadgesDetailed(storedBadges),
+    name: `🏅 Huy hiệu (${singleBadges.length}/${SINGLE_BADGES_DEFS.length})`,
+    value: formatBadgesDetailed(singleBadges),
+    inline: false,
+  });
+  embed.addFields({
+    name: `⛰️ Cột mốc (${milestoneBadges.length}/${MILESTONE_TYPES.length})`,
+    value: formatBadgesDetailed(milestoneBadges),
     inline: false,
   });
 
