@@ -1,13 +1,19 @@
 import { jest } from '@jest/globals';
 
-jest.unstable_mockModule('./firebase.js', () => ({
-  readPlayers: jest.fn(),
-  readTournamentData: jest.fn(),
+jest.unstable_mockModule('../db/config.js', () => ({
   readTournamentConfig: jest.fn(),
+}));
+jest.unstable_mockModule('../db/matches.js', () => ({
+  readTournamentData: jest.fn(),
+}));
+jest.unstable_mockModule('../db/players.js', () => ({
+  readPlayers: jest.fn(),
+}));
+jest.unstable_mockModule('../db/votes.js', () => ({
   readMatchVotes: jest.fn(),
 }));
 
-jest.unstable_mockModule('./logger.js', () => ({
+jest.unstable_mockModule('../utils/logger.js', () => ({
   default: { info: jest.fn(), warn: jest.fn(), error: jest.fn() },
 }));
 
@@ -20,8 +26,10 @@ jest.unstable_mockModule('discord.js', () => ({
   MessageFlags: { Ephemeral: 64 },
 }));
 
-const { readPlayers, readTournamentData, readTournamentConfig } = await import('./firebase.js');
-const { withErrorHandler, requirePlayer, requireMatches, getChannelId, getTournamentName, findActiveEntry, resolveMatchSelection } = await import('./command.js');
+const { readTournamentConfig } = await import('../db/config.js');
+const { readTournamentData } = await import('../db/matches.js');
+const { readPlayers } = await import('../db/players.js');
+const { withErrorHandler, requirePlayer, requireMatches, getChannelId, getTournamentName, findActiveEntry, resolveMatchSelection } = await import('../utils/command.js');
 
 beforeEach(() => jest.clearAllMocks());
 

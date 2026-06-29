@@ -1,110 +1,17 @@
 import logger from '../utils/logger.js';
 import { Events, EmbedBuilder, MessageFlags } from 'discord.js';
-import { updateMatchVote, readMatchVotes, readTournamentData, readPlayers, incrementVoteChange, removePlayerWager, readUserWagers, updateGroupTeamRankFields } from '../utils/firebase.js';
+/** @import { Client, StringSelectMenuInteraction, ButtonInteraction, ChatInputCommandInteraction } from 'discord.js' */
+import { readGroups, updateGroupTeamRankFields } from '../db/groups.js';
+import { readTournamentData } from '../db/matches.js';
+import { readPlayers } from '../db/players.js';
+import { updateMatchVote, readMatchVotes, incrementVoteChange } from '../db/votes.js';
+import { removePlayerWager, readUserWagers } from '../db/wagers.js';
 import { buildPollEmbedUpdate } from '../utils/helper.js';
 import { handleRandomButton } from '../commands/random.js';
-import { pickLine } from '../utils/flavor.js';
+import { pickLine } from '../features/flavor.js';
 import { getChannelId } from '../utils/command.js';
-import { resolveAndAnnounceKnockouts } from '../utils/football.js';
-
-function manualRank(team) {
-  return Number.isFinite(team.manualRank) ? team.manualRank : Number.MAX_SAFE_INTEGER;
-}
-
-function thirdPlaceManualRank(team) {
-  return Number.isFinite(team.thirdPlaceManualRank) ? team.thirdPlaceManualRank : Number.MAX_SAFE_INTEGER;
-}
-
-function compareGroupTeams(a, b) {
-  return b.points - a.points ||
-    b.goalDifference - a.goalDifference ||
-    b.for - a.for ||
-    manualRank(a) - manualRank(b);
-}
-
-function compareThirdPlaceTeams(a, b) {
-  return b.points - a.points ||
-    b.goalDifference - a.goalDifference ||
-    b.for - a.for ||
-    thirdPlaceManualRank(a) - thirdPlaceManualRank(b);
-}
-
-function rankTieKey(team) {
-  return [team.points, team.goalDifference, team.for].join('|');
-}
-
-function thirdPlaceRankTieKey(team) {
-  return [team.points, team.goalDifference, team.for].join('|');
-}
-
-function hasResolvedManualRanks(teams, field) {
-  const ranks = teams.map((team) => team[field]);
-  return ranks.every(Number.isFinite) && new Set(ranks).size === ranks.length;
-}
-
-function findUnresolvedTies(teams) {
-  const sorted = Object.entries(teams)
-    .map(([name, stats]) => ({ name, ...stats }))
-    .sort(compareGroupTeams);
-  const ties = [];
-  let block = [sorted[0]];
-
-  for (let i = 1; i <= sorted.length; i++) {
-    const current = sorted[i];
-    const previous = sorted[i - 1];
-    if (current && rankTieKey(current) === rankTieKey(previous)) {
-      block.push(current);
-      continue;
-    }
-
-    if (block.length > 1 && !hasResolvedManualRanks(block, 'manualRank')) {
-      ties.push({ start: sorted.indexOf(block[0]) + 1, teams: block });
-    }
-    block = current ? [current] : [];
-  }
-
-  return ties;
-}
-
-function getGroupStandings(groups) {
-  const standings = {};
-  for (const [key, teams] of Object.entries(groups || {})) {
-    standings[key] = Object.entries(teams)
-      .map(([name, stats]) => ({ name, ...stats }))
-      .sort(compareGroupTeams);
-  }
-  return standings;
-}
-
-function findThirdPlaceCutoffTies(groups) {
-  const standings = getGroupStandings(groups);
-  const sorted = Object.entries(standings)
-    .filter(([, teams]) => teams.length >= 3)
-    .map(([group, teams]) => ({ group: group.toUpperCase(), ...teams[2] }))
-    .sort(compareThirdPlaceTeams);
-  const ties = [];
-  let block = [sorted[0]];
-
-  for (let i = 1; i <= sorted.length; i++) {
-    const current = sorted[i];
-    const previous = sorted[i - 1];
-    if (current && thirdPlaceRankTieKey(current) === thirdPlaceRankTieKey(previous)) {
-      block.push(current);
-      continue;
-    }
-
-    if (block.length > 1 && !hasResolvedManualRanks(block, 'thirdPlaceManualRank')) {
-      const start = sorted.indexOf(block[0]) + 1;
-      const end = sorted.indexOf(block[block.length - 1]) + 1;
-      if (start <= 8 && end >= 9) {
-        ties.push({ start, teams: block });
-      }
-    }
-    block = current ? [current] : [];
-  }
-
-  return ties;
-}
+import { resolveAndAnnounceKnockouts } from '../jobs/calculator.js';
+import { findUnresolvedGroupTies, findThirdPlaceCutoffTies } from '../core/standings.js';
 
 function isAuditedUser(userId) {
   return new Set((process.env.AUDITED_USERS || '').split(',').filter(Boolean)).has(userId);
@@ -129,7 +36,7 @@ async function handleTieBreakerSelect(interaction) {
   const groupKey = isThirdPlaceTie ? null : groupKeyOrTieStart;
   const tieStart = parseInt(isThirdPlaceTie ? groupKeyOrTieStart : tieStartStr, 10);
   const order = interaction.values[0].split(',').map((v) => parseInt(v, 10));
-  const groups = await readTournamentData('groups');
+  const groups = await readGroups();
   const teams = groupKey ? groups?.[groupKey] : null;
 
   if (!isThirdPlaceTie && !teams) {
@@ -139,7 +46,7 @@ async function handleTieBreakerSelect(interaction) {
 
   const tie = isThirdPlaceTie
     ? findThirdPlaceCutoffTies(groups).find((candidate) => candidate.start === tieStart)
-    : findUnresolvedTies(teams).find((candidate) => candidate.start === tieStart);
+    : findUnresolvedGroupTies(groupKey, teams).find((candidate) => candidate.start === tieStart);
   const hasInvalidOrder = order.length !== tie?.teams.length ||
     new Set(order).size !== order.length ||
     order.some((i) => !Number.isInteger(i) || i < 0 || i >= tie.teams.length);
@@ -178,6 +85,9 @@ async function handleTieBreakerSelect(interaction) {
 }
 
 export const name = Events.InteractionCreate;
+/**
+ * @param {StringSelectMenuInteraction | ButtonInteraction | ChatInputCommandInteraction} interaction
+ */
 export async function execute(interaction) {
   if (interaction.isStringSelectMenu?.() && /^(tiebreak|tiebreak3)\|/.test(interaction.customId)) {
     try {

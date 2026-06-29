@@ -1,8 +1,8 @@
 import { jest } from '@jest/globals';
 
 // Import logger before setting up env so the module initialises normally
-const logger = (await import('./logger.js')).default;
-const { discordTransport } = await import('./logger.js');
+const logger = (await import('../utils/logger.js')).default;
+const { discordTransport } = await import('../utils/logger.js');
 
 beforeEach(() => {
   jest.spyOn(console, 'log').mockImplementation(() => {});

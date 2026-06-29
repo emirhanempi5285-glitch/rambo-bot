@@ -1,42 +1,58 @@
 import { jest } from '@jest/globals';
 
-jest.unstable_mockModule('./firebase.js', () => ({
-  readTournamentData: jest.fn(),
-  readTournamentConfig: jest.fn(),
-  updateMatch: jest.fn(),
-  updatePlayers: jest.fn(),
-  finalizeMatchCalculations: jest.fn(),
-  readMatchVotes: jest.fn(),
-  readAllVotes: jest.fn(),
-  readPlayers: jest.fn(),
-  readPlayerWagers: jest.fn(),
-  readCurses: jest.fn(),
+jest.unstable_mockModule('../db/badges.js', () => ({
   readAllBadges: jest.fn(),
-  updateGroupTeam: jest.fn(),
+}));
+jest.unstable_mockModule('../db/config.js', () => ({
+  readTournamentConfig: jest.fn(),
+}));
+jest.unstable_mockModule('../db/curses.js', () => ({
+  readCurses: jest.fn(),
+}));
+jest.unstable_mockModule('../db/groups.js', () => ({
   finalizeGroupStandingsUpdate: jest.fn(),
+  readGroups: jest.fn(),
+  updateGroupTeamRankFields: jest.fn(),
+}));
+jest.unstable_mockModule('../db/matches.js', () => ({
+  readTournamentData: jest.fn(),
+  updateMatch: jest.fn(),
+  updateGroupTeam: jest.fn(),
   saveMatchRandomPicks: jest.fn(),
 }));
+jest.unstable_mockModule('../db/players.js', () => ({
+  updatePlayers: jest.fn(),
+  finalizeMatchCalculations: jest.fn(),
+  readPlayers: jest.fn(),
+}));
+jest.unstable_mockModule('../db/votes.js', () => ({
+  readMatchVotes: jest.fn(),
+  readAllVotes: jest.fn(),
+}));
+jest.unstable_mockModule('../db/wagers.js', () => ({
+  readPlayerWagers: jest.fn(),
+}));
 
-jest.unstable_mockModule('./helper.js', () => ({
+jest.unstable_mockModule('../utils/helper.js', () => ({
   getWinner: jest.fn(),
   getMatchDay: jest.fn(),
   getMatchVotes: jest.fn(),
 }));
 
-jest.unstable_mockModule('./badges.js', () => ({
+jest.unstable_mockModule('../features/badges.js', () => ({
   checkAndAwardBadges: jest.fn().mockResolvedValue({}),
 }));
 
-jest.unstable_mockModule('./command.js', () => ({
+jest.unstable_mockModule('../utils/command.js', () => ({
   getChannelId: jest.fn().mockResolvedValue('channel123'),
   getTournamentName: jest.fn().mockResolvedValue('World Cup 2026'),
 }));
 
-jest.unstable_mockModule('./flavor.js', () => ({
+jest.unstable_mockModule('../features/flavor.js', () => ({
   pickLine: jest.fn().mockResolvedValue(''),
 }));
 
-jest.unstable_mockModule('./logger.js', () => ({
+jest.unstable_mockModule('../utils/logger.js', () => ({
   default: { info: jest.fn(), warn: jest.fn(), error: jest.fn() },
 }));
 
@@ -70,23 +86,46 @@ jest.unstable_mockModule('discord.js', () => ({
 }));
 
 const {
-  getMatchStake,
-  resolveMatchPicks,
-  CURSE_PTS,
   calculateMatches,
   updateGroupStandings,
   resolveAndAnnounceKnockouts,
-  matchPostJob,
-  voteReminderJob,
   calculatingJob,
-} = await import('./football.js');
+  _clearGroupLockForTesting,
+  CURSE_PTS,
+} = await import('../jobs/calculator.js');
 
-const firebaseMock = await import('./firebase.js');
-const helperMock = await import('./helper.js');
+const { matchPostJob } = await import('../jobs/match-post.js');
+const { voteReminderJob } = await import('../jobs/vote-reminder.js');
+
+const {
+  getMatchStake,
+  resolveMatchPicks,
+} = await import('../core/scoring.js');
+
+const matchesMock = await import('../db/matches.js');
+const playersMock = await import('../db/players.js');
+const votesMock = await import('../db/votes.js');
+const wagersMock = await import('../db/wagers.js');
+const cursesMock = await import('../db/curses.js');
+const badgesMock = await import('../db/badges.js');
+const groupsMock = await import('../db/groups.js');
+const configMock = await import('../db/config.js');
+const firebaseMock = {
+  ...matchesMock,
+  ...playersMock,
+  ...votesMock,
+  ...wagersMock,
+  ...cursesMock,
+  ...badgesMock,
+  ...groupsMock,
+  ...configMock,
+};
+const helperMock = await import('../utils/helper.js');
 const { CronJob } = await import('cron');
 
 beforeEach(() => {
   jest.clearAllMocks();
+  _clearGroupLockForTesting();
   helperMock.getWinner.mockImplementation((match) => {
     if (!match.result) return null;
     if (match.result.home > match.result.away) return match.home;
@@ -369,9 +408,8 @@ describe('updateGroupStandings', () => {
       },
     };
 
-    firebaseMock.readTournamentData
-      .mockResolvedValueOnce([freshMatch])
-      .mockResolvedValueOnce(groups);
+    firebaseMock.readTournamentData.mockResolvedValueOnce([freshMatch]);
+    firebaseMock.readGroups.mockResolvedValue(groups);
     firebaseMock.finalizeGroupStandingsUpdate.mockResolvedValue();
     firebaseMock.updateMatch.mockResolvedValue();
 
@@ -399,9 +437,8 @@ describe('updateGroupStandings', () => {
       },
     };
 
-    firebaseMock.readTournamentData
-      .mockResolvedValueOnce([freshMatch])
-      .mockResolvedValueOnce(groups);
+    firebaseMock.readTournamentData.mockResolvedValueOnce([freshMatch]);
+    firebaseMock.readGroups.mockResolvedValue(groups);
     firebaseMock.finalizeGroupStandingsUpdate.mockResolvedValue();
     firebaseMock.updateMatch.mockResolvedValue();
 
@@ -419,7 +456,7 @@ describe('updateGroupStandings', () => {
   });
 
   test('warns when teams not found in any group', async () => {
-    const loggerMock = await import('./logger.js');
+    const loggerMock = await import('../utils/logger.js');
     const match = { id: 3, home: 'Unknown1', away: 'Unknown2', result: { home: 1, away: 0 }, hasResult: true };
     const freshMatch = { ...match, groupUpdated: false };
     const groups = {
@@ -428,9 +465,8 @@ describe('updateGroupStandings', () => {
       },
     };
 
-    firebaseMock.readTournamentData
-      .mockResolvedValueOnce([freshMatch])
-      .mockResolvedValueOnce(groups);
+    firebaseMock.readTournamentData.mockResolvedValueOnce([freshMatch]);
+    firebaseMock.readGroups.mockResolvedValue(groups);
 
     await updateGroupStandings(match);
 
@@ -455,8 +491,8 @@ describe('updateGroupStandings', () => {
       };
 
       firebaseMock.readTournamentData
-        .mockResolvedValueOnce([freshMatch])
-        .mockResolvedValueOnce(groups);
+        .mockResolvedValueOnce([freshMatch]);
+    firebaseMock.readGroups.mockResolvedValue(groups);
       firebaseMock.finalizeGroupStandingsUpdate.mockResolvedValue();
       firebaseMock.updateMatch.mockResolvedValue();
 
@@ -493,8 +529,8 @@ describe('updateGroupStandings', () => {
       };
 
       firebaseMock.readTournamentData
-        .mockResolvedValueOnce([freshMatch])
-        .mockResolvedValueOnce(groups);
+        .mockResolvedValueOnce([freshMatch]);
+    firebaseMock.readGroups.mockResolvedValue(groups);
       firebaseMock.finalizeGroupStandingsUpdate.mockResolvedValue();
       firebaseMock.updateMatch.mockResolvedValue();
 
@@ -597,7 +633,7 @@ describe('matchPostJob', () => {
     const getOnTick = captureOnTick();
     matchPostJob(makeClient());
     const onTick = getOnTick();
-    const loggerMock = await import('./logger.js');
+    const loggerMock = await import('../utils/logger.js');
 
     firebaseMock.readTournamentData.mockRejectedValue(new Error('db error'));
     await onTick();
@@ -702,7 +738,7 @@ describe('voteReminderJob', () => {
     const getOnTick = captureOnTick();
     voteReminderJob(makeClient());
     const onTick = getOnTick();
-    const loggerMock = await import('./logger.js');
+    const loggerMock = await import('../utils/logger.js');
 
     firebaseMock.readTournamentData.mockRejectedValue(new Error('db fail'));
     await onTick();
@@ -776,7 +812,7 @@ describe('calculatingJob', () => {
     const getOnTick = captureOnTick();
     calculatingJob(makeClient());
     const onTick = getOnTick();
-    const loggerMock = await import('./logger.js');
+    const loggerMock = await import('../utils/logger.js');
 
     firebaseMock.readTournamentData.mockRejectedValue(new Error('tick error'));
     await onTick();
@@ -1029,10 +1065,8 @@ describe('resolveAndAnnounceKnockouts', () => {
           Japan: { played: 3, won: 0, drawn: 0, lost: 3, for: 1, against: 5, goalDifference: -4, points: 0 },
         },
       };
-      firebaseMock.readTournamentData.mockImplementation((path) => {
-        if (path === 'groups') return Promise.resolve(groups);
-        return Promise.resolve(allMatches);
-      });
+      firebaseMock.readTournamentData.mockResolvedValue(allMatches);
+      firebaseMock.readGroups.mockResolvedValue(groups);
 
       await resolveAndAnnounceKnockouts(client, allMatches);
 
@@ -1149,7 +1183,7 @@ describe('calculateMatches — all-win / all-lose edge cases', () => {
 
 describe('calculateMatches — badge announcement', () => {
   test('announces new badges when client provided and badges earned', async () => {
-    const { checkAndAwardBadges } = await import('./badges.js');
+    const { checkAndAwardBadges } = await import('../features/badges.js');
     checkAndAwardBadges.mockResolvedValueOnce({ u1: [{ id: 'first_blood', icon: '🩸', name: 'First Blood', desc: 'desc' }] });
 
     const match = { id: 500, home: 'A', away: 'B', result: { home: 1, away: 0 }, messageId: 'msg500' };
@@ -1213,10 +1247,8 @@ describe('matchPostJob — playoff match with bracket codes', () => {
     firebaseMock.readTournamentData.mockResolvedValue(allMatches);
     firebaseMock.readTournamentConfig.mockResolvedValue({ channelId: 'ch1', name: 'WC' });
     // groups data returns null → can't resolve bracket
-    firebaseMock.readTournamentData.mockImplementation((path) => {
-      if (path === 'groups') return Promise.resolve(null);
-      return Promise.resolve(allMatches);
-    });
+    firebaseMock.readTournamentData.mockResolvedValue(allMatches);
+    firebaseMock.readGroups.mockResolvedValue(null);
 
     await onTick();
     expect(send).not.toHaveBeenCalled();
@@ -1253,10 +1285,8 @@ describe('matchPostJob — playoff match with bracket codes', () => {
       },
     };
 
-    firebaseMock.readTournamentData.mockImplementation((path) => {
-      if (path === 'groups') return Promise.resolve(groups);
-      return Promise.resolve(allMatches);
-    });
+    firebaseMock.readTournamentData.mockResolvedValue(allMatches);
+    firebaseMock.readGroups.mockResolvedValue(groups);
     firebaseMock.readTournamentConfig.mockResolvedValue({ channelId: 'ch1', name: 'WC' });
     firebaseMock.updateMatch.mockResolvedValue();
 
@@ -1295,10 +1325,8 @@ describe('matchPostJob — playoff match with bracket codes', () => {
     groups.a = { Brazil: stat(9, 6), Argentina: stat(6, 3), A3: stat(3, 1), A4: stat(0, -6) };
     groups.h = { H1: stat(9, 6), H2: stat(6, 3), AnnexTeam: stat(3, 1), H4: stat(0, -6) };
 
-    firebaseMock.readTournamentData.mockImplementation((path) => {
-      if (path === 'groups') return Promise.resolve(groups);
-      return Promise.resolve(allMatches);
-    });
+    firebaseMock.readTournamentData.mockResolvedValue(allMatches);
+    firebaseMock.readGroups.mockResolvedValue(groups);
     firebaseMock.readTournamentConfig.mockResolvedValue({ channelId: 'ch1', name: 'WC' });
     firebaseMock.updateMatch.mockResolvedValue();
 
@@ -1343,10 +1371,8 @@ describe('matchPostJob — playoff match with bracket codes', () => {
       },
     };
 
-    firebaseMock.readTournamentData.mockImplementation((path) => {
-      if (path === 'groups') return Promise.resolve(groups);
-      return Promise.resolve(allMatches);
-    });
+    firebaseMock.readTournamentData.mockResolvedValue(allMatches);
+    firebaseMock.readGroups.mockResolvedValue(groups);
     firebaseMock.readTournamentConfig.mockResolvedValue({ channelId: 'ch1', name: 'WC' });
 
     await onTick();
@@ -1382,10 +1408,8 @@ describe('matchPostJob — playoff match with bracket codes', () => {
       [`${group.toUpperCase()}4`]: stat(0, -6, 1),
     }]));
 
-    firebaseMock.readTournamentData.mockImplementation((path) => {
-      if (path === 'groups') return Promise.resolve(groups);
-      return Promise.resolve(allMatches);
-    });
+    firebaseMock.readTournamentData.mockResolvedValue(allMatches);
+    firebaseMock.readGroups.mockResolvedValue(groups);
     firebaseMock.readTournamentConfig.mockResolvedValue({ channelId: 'ch1', name: 'WC' });
 
     await onTick();
@@ -1454,10 +1478,8 @@ describe('matchPostJob — playoff match with bracket codes', () => {
       I4: stat(0, -6, 1),
     };
 
-    firebaseMock.readTournamentData.mockImplementation((path) => {
-      if (path === 'groups') return Promise.resolve(groups);
-      return Promise.resolve(allMatches);
-    });
+    firebaseMock.readTournamentData.mockResolvedValue(allMatches);
+    firebaseMock.readGroups.mockResolvedValue(groups);
     firebaseMock.readTournamentConfig.mockResolvedValue({ channelId: 'ch1', name: 'WC' });
     firebaseMock.updateMatch.mockResolvedValue();
 

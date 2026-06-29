@@ -1,22 +1,22 @@
 import { jest } from '@jest/globals';
 
-jest.unstable_mockModule('./firebase.js', () => ({
+jest.unstable_mockModule('../db/badges.js', () => ({
   awardBadge: jest.fn(),
 }));
 
-jest.unstable_mockModule('./helper.js', () => ({
+jest.unstable_mockModule('../utils/helper.js', () => ({
   getWinner: jest.fn(),
   getMatchDay: jest.fn(),
   getMatchVote: jest.fn(),
   getMatchVotes: jest.fn(),
 }));
 
-jest.unstable_mockModule('./logger.js', () => ({
+jest.unstable_mockModule('../utils/logger.js', () => ({
   default: { info: jest.fn(), warn: jest.fn(), error: jest.fn() },
 }));
 
-const { awardBadge } = await import('./firebase.js');
-const helperMock = await import('./helper.js');
+const { awardBadge } = await import('../db/badges.js');
+const helperMock = await import('../utils/helper.js');
 
 const {
   BADGE_DEFS,
@@ -27,7 +27,7 @@ const {
   formatBadges,
   formatBadgesDetailed,
   categorizeHighestBadges,
-} = await import('./badges.js');
+} = await import('../features/badges.js');
 
 beforeEach(() => {
   jest.clearAllMocks();

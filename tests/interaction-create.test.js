@@ -1,14 +1,30 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, jest, test } from '@jest/globals';
 
-jest.unstable_mockModule('../utils/firebase.js', () => ({
+jest.unstable_mockModule('../db/_client.js', () => ({
+  db: {},
+  cachedRead: jest.fn(),
+  clearCache: jest.fn(),
+}));
+
+jest.unstable_mockModule('../db/groups.js', () => ({
+  readGroups: jest.fn(),
+  updateGroupTeamRankFields: jest.fn(),
+}));
+jest.unstable_mockModule('../db/matches.js', () => ({
+  updateMatchVote: jest.fn(),
+  readTournamentData: jest.fn(),
+}));
+jest.unstable_mockModule('../db/players.js', () => ({
+  readPlayers: jest.fn(),
+}));
+jest.unstable_mockModule('../db/votes.js', () => ({
   updateMatchVote: jest.fn(),
   readMatchVotes: jest.fn(),
-  readTournamentData: jest.fn(),
-  readPlayers: jest.fn(),
   incrementVoteChange: jest.fn(),
+}));
+jest.unstable_mockModule('../db/wagers.js', () => ({
   removePlayerWager: jest.fn(),
   readUserWagers: jest.fn(),
-  updateGroupTeamRankFields: jest.fn(),
 }));
 
 jest.unstable_mockModule('../utils/helper.js', () => ({
@@ -19,7 +35,7 @@ jest.unstable_mockModule('../commands/random.js', () => ({
   handleRandomButton: jest.fn(),
 }));
 
-jest.unstable_mockModule('../utils/flavor.js', () => ({
+jest.unstable_mockModule('../features/flavor.js', () => ({
   pickLine: jest.fn(),
 }));
 
@@ -27,7 +43,7 @@ jest.unstable_mockModule('../utils/command.js', () => ({
   getChannelId: jest.fn(),
 }));
 
-jest.unstable_mockModule('../utils/football.js', () => ({
+jest.unstable_mockModule('../jobs/calculator.js', () => ({
   resolveAndAnnounceKnockouts: jest.fn().mockResolvedValue(),
 }));
 
@@ -68,8 +84,10 @@ function makeTieBreakerInteraction({ userId = 'admin', customId = 'tiebreak|a|1'
 describe('interaction-create tie-breaker select', () => {
   beforeAll(async () => {
     ({ execute } = await import('../events/interaction-create.js'));
-    firebaseMock = await import('../utils/firebase.js');
-    footballMock = await import('../utils/football.js');
+    const matchesMock = await import('../db/matches.js');
+    const groupsMock = await import('../db/groups.js');
+    firebaseMock = { ...matchesMock, ...groupsMock };
+    footballMock = await import('../jobs/calculator.js');
   });
 
   beforeEach(() => {
@@ -91,7 +109,8 @@ describe('interaction-create tie-breaker select', () => {
       },
     };
     const matches = [{ id: 73, home: '1A', away: '2B' }];
-    firebaseMock.readTournamentData.mockImplementation((path) => Promise.resolve(path === 'matches' ? matches : groups));
+    firebaseMock.readTournamentData.mockResolvedValue(matches);
+    firebaseMock.readGroups.mockResolvedValue(groups);
     firebaseMock.updateGroupTeamRankFields.mockResolvedValue();
 
     const interaction = makeTieBreakerInteraction({ value: '1,0' });
@@ -109,14 +128,16 @@ describe('interaction-create tie-breaker select', () => {
 
   test('only removes the dropdown that was used when multiple tie blocks exist', async () => {
     const remainingRow = { components: [{ customId: 'tiebreak|a|3' }] };
-    firebaseMock.readTournamentData.mockResolvedValue({
+    const groups = {
       a: {
         Brazil: { played: 3, won: 2, drawn: 1, lost: 0, for: 5, against: 2, goalDifference: 3, points: 7 },
         Argentina: { played: 3, won: 2, drawn: 1, lost: 0, for: 5, against: 2, goalDifference: 3, points: 7 },
         Croatia: { played: 3, won: 0, drawn: 1, lost: 2, for: 1, against: 4, goalDifference: -3, points: 1 },
         Japan: { played: 3, won: 0, drawn: 1, lost: 2, for: 1, against: 4, goalDifference: -3, points: 1 },
       },
-    });
+    };
+    firebaseMock.readGroups.mockResolvedValue(groups);
+    firebaseMock.readTournamentData.mockResolvedValue([]);
     firebaseMock.updateGroupTeamRankFields.mockResolvedValue();
 
     const interaction = makeTieBreakerInteraction({
@@ -134,14 +155,16 @@ describe('interaction-create tie-breaker select', () => {
   });
 
   test('can still resolve a remaining same-group tie after an earlier tie block was resolved', async () => {
-    firebaseMock.readTournamentData.mockResolvedValue({
+    const groups = {
       a: {
         Brazil: { played: 3, won: 2, drawn: 1, lost: 0, for: 5, against: 2, goalDifference: 3, points: 7, manualRank: 1 },
         Argentina: { played: 3, won: 2, drawn: 1, lost: 0, for: 5, against: 2, goalDifference: 3, points: 7, manualRank: 2 },
         Croatia: { played: 3, won: 0, drawn: 1, lost: 2, for: 1, against: 4, goalDifference: -3, points: 1 },
         Japan: { played: 3, won: 0, drawn: 1, lost: 2, for: 1, against: 4, goalDifference: -3, points: 1 },
       },
-    });
+    };
+    firebaseMock.readGroups.mockResolvedValue(groups);
+    firebaseMock.readTournamentData.mockResolvedValue([]);
     firebaseMock.updateGroupTeamRankFields.mockResolvedValue();
 
     const interaction = makeTieBreakerInteraction({
@@ -158,14 +181,16 @@ describe('interaction-create tie-breaker select', () => {
   });
 
   test('does not treat a partially ranked tie block as resolved', async () => {
-    firebaseMock.readTournamentData.mockResolvedValue({
+    const groups = {
       a: {
         Brazil: { played: 3, won: 2, drawn: 1, lost: 0, for: 5, against: 2, goalDifference: 3, points: 7, manualRank: 1 },
         Argentina: { played: 3, won: 2, drawn: 1, lost: 0, for: 5, against: 2, goalDifference: 3, points: 7 },
         Croatia: { played: 3, won: 1, drawn: 0, lost: 2, for: 2, against: 4, goalDifference: -2, points: 3 },
         Japan: { played: 3, won: 0, drawn: 0, lost: 3, for: 1, against: 5, goalDifference: -4, points: 0 },
       },
-    });
+    };
+    firebaseMock.readGroups.mockResolvedValue(groups);
+    firebaseMock.readTournamentData.mockResolvedValue([]);
     firebaseMock.updateGroupTeamRankFields.mockResolvedValue();
 
     const interaction = makeTieBreakerInteraction({ customId: 'tiebreak|a|1', value: '1,0' });
@@ -178,14 +203,16 @@ describe('interaction-create tie-breaker select', () => {
   });
 
   test('uses manualRank to decide whether a group tie is already resolved', async () => {
-    firebaseMock.readTournamentData.mockResolvedValue({
+    const groups = {
       a: {
         Brazil: { played: 3, won: 2, drawn: 1, lost: 0, for: 5, against: 2, goalDifference: 3, points: 7, manualRank: 1 },
         Argentina: { played: 3, won: 2, drawn: 1, lost: 0, for: 5, against: 2, goalDifference: 3, points: 7, manualRank: 2 },
         Croatia: { played: 3, won: 1, drawn: 0, lost: 2, for: 2, against: 4, goalDifference: -2, points: 3 },
         Japan: { played: 3, won: 0, drawn: 0, lost: 3, for: 1, against: 5, goalDifference: -4, points: 0 },
       },
-    });
+    };
+    firebaseMock.readGroups.mockResolvedValue(groups);
+    firebaseMock.readTournamentData.mockResolvedValue([]);
 
     const interaction = makeTieBreakerInteraction({ value: '1,0' });
     await execute(interaction);
@@ -211,7 +238,7 @@ describe('interaction-create tie-breaker select', () => {
       [`${group}3`]: stat(index < 7 ? 4 : index < 9 ? 3 : 1, index < 7 ? 1 : index < 9 ? 0 : -3, index < 7 ? 4 : index < 9 ? 3 : 1),
       [`${group}4`]: stat(0, -6, 1),
     }]));
-    firebaseMock.readTournamentData.mockResolvedValue(groups);
+    firebaseMock.readGroups.mockResolvedValue(groups);
     firebaseMock.updateGroupTeamRankFields.mockResolvedValue();
 
     const interaction = makeTieBreakerInteraction({
@@ -250,7 +277,7 @@ describe('interaction-create tie-breaker select', () => {
       ),
       [`${group}4`]: stat(0, -6, 1),
     }]));
-    firebaseMock.readTournamentData.mockResolvedValue(groups);
+    firebaseMock.readGroups.mockResolvedValue(groups);
 
     const interaction = makeTieBreakerInteraction({
       customId: 'tiebreak3|8',

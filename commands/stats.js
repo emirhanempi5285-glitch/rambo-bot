@@ -1,7 +1,11 @@
 import { EmbedBuilder, MessageFlags, SlashCommandBuilder } from 'discord.js';
-import { categorizeHighestBadges, formatBadgesDetailed, MILESTONE_TYPES, SINGLE_BADGES_DEFS } from '../utils/badges.js';
+import { categorizeHighestBadges, formatBadgesDetailed, MILESTONE_TYPES, SINGLE_BADGES_DEFS } from '../features/badges.js';
 import { getTournamentName, withErrorHandler } from '../utils/command.js';
-import { readAllVotes, readPlayerBadges, readPlayers, readTournamentData, readUserWagers } from '../utils/firebase.js';
+import { readPlayerBadges } from '../db/badges.js';
+import { readTournamentData } from '../db/matches.js';
+import { readPlayers } from '../db/players.js';
+import { readAllVotes } from '../db/votes.js';
+import { readUserWagers } from '../db/wagers.js';
 import { getMatchVote, getWinner, VND_FORMATTER } from '../utils/helper.js';
 
 export const data = new SlashCommandBuilder()

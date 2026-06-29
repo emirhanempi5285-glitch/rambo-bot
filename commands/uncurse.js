@@ -1,7 +1,7 @@
 import { SlashCommandBuilder, EmbedBuilder, MessageFlags } from 'discord.js';
-import { readCurses, removeCurse } from '../utils/firebase.js';
+import { readCurses, removeCurse } from '../db/curses.js';
 import { requirePlayer, requireMatches, findActiveEntry, withErrorHandler } from '../utils/command.js';
-import { pickLine } from '../utils/flavor.js';
+import { pickLine } from '../features/flavor.js';
 
 export const data = new SlashCommandBuilder()
   .setName('uncurse')

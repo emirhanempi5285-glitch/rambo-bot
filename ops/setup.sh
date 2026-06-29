@@ -1,33 +1,26 @@
 #!/bin/bash
-# One-time VM setup. Called by the deploy workflow on first install.
+# Provider-agnostic host setup: installs systemd service, configures journald, sets up log cleanup.
+# Run once on the host after the app directory and user already exist.
 set -euo pipefail
 
-APP_DIR=/opt/rambo-bot
 DIR="$(cd "$(dirname "$0")" && pwd)"
-
-curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
-apt-get install -y nodejs curl
-
-id -u rambo-bot >/dev/null 2>&1 || useradd --system --home-dir "$APP_DIR" --shell /usr/sbin/nologin rambo-bot
-mkdir -p "$APP_DIR"
-chown rambo-bot:rambo-bot "$APP_DIR"
 
 cp "$DIR/rambo-bot.service" /etc/systemd/system/rambo-bot.service
 systemctl daemon-reload
 systemctl enable rambo-bot
 
 mkdir -p /etc/systemd/journald.conf.d
-cat > /etc/systemd/journald.conf.d/size.conf <<EOF
+cat > /etc/systemd/journald.conf.d/size.conf <<CONF
 [Journal]
 SystemMaxUse=200M
 SystemMaxFileSize=20M
 MaxRetentionSec=2week
-EOF
+CONF
 systemctl restart systemd-journald
 
-cat > /etc/cron.weekly/rambo-log-cleanup <<'EOF'
+cat > /etc/cron.weekly/rambo-log-cleanup <<'CRON'
 #!/bin/sh
 journalctl --vacuum-size=200M
 find /var/log -name '*.gz' -mtime +30 -delete 2>/dev/null || true
-EOF
+CRON
 chmod +x /etc/cron.weekly/rambo-log-cleanup

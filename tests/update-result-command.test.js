@@ -2,16 +2,22 @@ import { beforeAll, beforeEach, describe, expect, jest, test } from '@jest/globa
 
 process.env.AUDITED_USERS = 'admin';
 
-jest.unstable_mockModule('../utils/firebase.js', () => ({
-  updateMatchResult: jest.fn(),
-  updateMatch: jest.fn(),
-  readPlayers: jest.fn(),
-  readMatchVotes: jest.fn(),
-  readTournamentData: jest.fn(),
+jest.unstable_mockModule('../db/curses.js', () => ({
   readCurses: jest.fn(),
 }));
+jest.unstable_mockModule('../db/matches.js', () => ({
+  updateMatchResult: jest.fn(),
+  updateMatch: jest.fn(),
+  readTournamentData: jest.fn(),
+}));
+jest.unstable_mockModule('../db/players.js', () => ({
+  readPlayers: jest.fn(),
+}));
+jest.unstable_mockModule('../db/votes.js', () => ({
+  readMatchVotes: jest.fn(),
+}));
 
-jest.unstable_mockModule('../utils/football.js', () => ({
+jest.unstable_mockModule('../jobs/calculator.js', () => ({
   calculateMatches: jest.fn().mockResolvedValue({}),
   updateGroupStandings: jest.fn().mockResolvedValue(),
   resolveAndAnnounceKnockouts: jest.fn().mockResolvedValue(),
@@ -32,7 +38,7 @@ jest.unstable_mockModule('../utils/command.js', () => ({
   withErrorHandler: (fn) => fn,
 }));
 
-jest.unstable_mockModule('../utils/flavor.js', () => ({
+jest.unstable_mockModule('../features/flavor.js', () => ({
   pickLine: jest.fn().mockResolvedValue(''),
 }));
 
@@ -113,9 +119,13 @@ function makeInteraction({ matchId, homeScore, awayScore, advancingTeam }) {
 describe('/update-result advancing-team validation', () => {
   beforeAll(async () => {
     ({ execute } = await import('../commands/update-result.js'));
-    firebaseMock = await import('../utils/firebase.js');
-    footballMock = await import('../utils/football.js');
-    flavorMock = await import('../utils/flavor.js');
+    const matchesMock = await import('../db/matches.js');
+    const playersMock = await import('../db/players.js');
+    const votesMock = await import('../db/votes.js');
+    const cursesMock = await import('../db/curses.js');
+    firebaseMock = { ...matchesMock, ...playersMock, ...votesMock, ...cursesMock };
+    footballMock = await import('../jobs/calculator.js');
+    flavorMock = await import('../features/flavor.js');
   });
 
   beforeEach(() => {

@@ -1,9 +1,11 @@
 import { SlashCommandBuilder, EmbedBuilder, MessageFlags } from 'discord.js';
-import { updateMatchResult, updateMatch, readPlayers, readTournamentData, readCurses } from '../utils/firebase.js';
-import { calculateMatches, updateGroupStandings, resolveAndAnnounceKnockouts, CURSE_PTS } from '../utils/football.js';
+import { readCurses } from '../db/curses.js';
+import { updateMatchResult, updateMatch, readTournamentData } from '../db/matches.js';
+import { readPlayers } from '../db/players.js';
+import { calculateMatches, updateGroupStandings, resolveAndAnnounceKnockouts, CURSE_PTS } from '../jobs/calculator.js';
 import { getWinner, VND_FORMATTER } from '../utils/helper.js';
 import { withErrorHandler } from '../utils/command.js';
-import { pickLine } from '../utils/flavor.js';
+import { pickLine } from '../features/flavor.js';
 import logger from '../utils/logger.js';
 
 export const data = new SlashCommandBuilder()

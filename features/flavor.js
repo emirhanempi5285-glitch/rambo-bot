@@ -1,5 +1,9 @@
-import { readFlavor } from './firebase.js';
-import logger from './logger.js';
+import { readFlavor } from '../db/config.js';
+import logger from '../utils/logger.js';
+
+/**
+ * @typedef {Record<string, string[]>} FlavorMap
+ */
 
 export async function pickLine(key) {
   try {

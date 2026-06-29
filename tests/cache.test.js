@@ -1,5 +1,5 @@
 import { jest } from '@jest/globals';
-import { getCached, setCached, getSubkey, bustPrefix, getGeneration } from './cache.js';
+import { getCached, setCached, getSubkey, bustPrefix, getGeneration } from '../utils/cache.js';
 
 describe('cache', () => {
   beforeEach(() => {

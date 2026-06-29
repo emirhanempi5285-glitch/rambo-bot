@@ -1,6 +1,11 @@
-import { getWinner, getMatchDay, getMatchVote, getMatchVotes } from './helper.js';
-import { awardBadge } from './firebase.js';
-import logger from './logger.js';
+import { getWinner, getMatchDay, getMatchVote, getMatchVotes } from '../utils/helper.js';
+import { awardBadge } from '../db/badges.js';
+import logger from '../utils/logger.js';
+
+/**
+ * @typedef {{ id: string, icon: string, name: string, desc: string }} BadgeDef
+ * @typedef {{ type: 'milestone'|'single', milestone?: string, threshold?: number }} BadgeContext
+ */
 
 const MILESTONE_BADGES = {
   win_count: {

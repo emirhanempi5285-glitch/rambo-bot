@@ -1,6 +1,6 @@
 import { jest } from '@jest/globals';
 
-jest.unstable_mockModule('../utils/firebase.js', () => ({
+jest.unstable_mockModule('../db/matches.js', () => ({
   readTournamentData: jest.fn(),
 }));
 
@@ -52,7 +52,7 @@ jest.unstable_mockModule('discord.js', () => ({
   MessageFlags: { Ephemeral: 64 },
 }));
 
-const { readTournamentData } = await import('../utils/firebase.js');
+const { readTournamentData } = await import('../db/matches.js');
 const { execute } = await import('../commands/group.js');
 
 beforeEach(() => {

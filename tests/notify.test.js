@@ -1,11 +1,11 @@
 import { jest } from '@jest/globals';
 
-jest.unstable_mockModule('./logger.js', () => ({
+jest.unstable_mockModule('../utils/logger.js', () => ({
   default: { info: jest.fn(), warn: jest.fn(), error: jest.fn() },
 }));
 
-const logger = (await import('./logger.js')).default;
-const { notifyDev } = await import('./notify.js');
+const logger = (await import('../utils/logger.js')).default;
+const { notifyDev } = await import('../utils/notify.js');
 
 beforeEach(() => jest.clearAllMocks());
 

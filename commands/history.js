@@ -1,5 +1,8 @@
 import { SlashCommandBuilder, EmbedBuilder, MessageFlags } from 'discord.js';
-import { readTournamentData, readAllVotes, readUserWagers, readCurses } from '../utils/firebase.js';
+import { readCurses } from '../db/curses.js';
+import { readTournamentData } from '../db/matches.js';
+import { readAllVotes } from '../db/votes.js';
+import { readUserWagers } from '../db/wagers.js';
 import { getWinner, getMatchVote } from '../utils/helper.js';
 import { withErrorHandler, getTournamentName } from '../utils/command.js';
 

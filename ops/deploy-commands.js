@@ -2,10 +2,10 @@ import { REST, Routes } from 'discord.js';
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'url';
 import { join, dirname } from 'node:path';
-import logger from './utils/logger.js';
+import logger from '../utils/logger.js';
 
 const commands = [];
-const commandsPath = join(dirname(fileURLToPath(import.meta.url)), 'commands');
+const commandsPath = join(dirname(fileURLToPath(import.meta.url)), '../commands');
 const commandFiles = readdirSync(commandsPath).filter(file => file.endsWith('.js'));
 
 for (const file of commandFiles) {

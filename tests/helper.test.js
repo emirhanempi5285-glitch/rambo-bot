@@ -1,11 +1,13 @@
 import { jest } from '@jest/globals';
 
-jest.unstable_mockModule('./firebase.js', () => ({
-  readMatchVotes: jest.fn(),
+jest.unstable_mockModule('../db/config.js', () => ({
   readTournamentConfig: jest.fn(),
 }));
+jest.unstable_mockModule('../db/votes.js', () => ({
+  readMatchVotes: jest.fn(),
+}));
 
-jest.unstable_mockModule('./logger.js', () => ({
+jest.unstable_mockModule('../utils/logger.js', () => ({
   default: { info: jest.fn(), warn: jest.fn(), error: jest.fn() },
 }));
 
@@ -28,10 +30,11 @@ const {
   getWinner, pick, getMatchDay, getMatchVote, getMatchVotes,
   findNextMatch, buildPollEmbedUpdate, VND_FORMATTER,
   updatePollEmbed, fetchDiscordUsers, syncDiscordUsersJob,
-} = await import('./helper.js');
+} = await import('../utils/helper.js');
 
-const { readMatchVotes, readTournamentConfig } = await import('./firebase.js');
-const logger = (await import('./logger.js')).default;
+const { readTournamentConfig } = await import('../db/config.js');
+const { readMatchVotes } = await import('../db/votes.js');
+const logger = (await import('../utils/logger.js')).default;
 const { CronJob } = await import('cron');
 
 beforeEach(() => {
