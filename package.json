@@ -23,6 +23,7 @@
       "!utils/*.test.js",
       "!utils/firebase.js",
       "core/*.js",
+      "core/tournament/**/*.js",
       "features/*.js",
       "db/*.js",
       "!db/_client.js",

@@ -11,34 +11,42 @@ import { readPlayerWagers } from '../db/wagers.js';
 import { readCurses } from '../db/curses.js';
 import { readAllBadges } from '../db/badges.js';
 import { readGroups, finalizeGroupStandingsUpdate } from '../db/groups.js';
-import { getChannelId, getTournamentName } from '../utils/command.js';
-import { getWinner, calculatePlayerPoints, resolveCurses, resolveMatchPicksWithStored, computeDeltas, CURSE_PTS } from '../core/scoring.js';
-import { getGroupStandings, getThirdPlaceRanking, findR32BlockingTies, findUnresolvedGroupTies, findThirdPlaceCutoffTies } from '../core/standings.js';
-import { buildBracket, isBracketCode, resolveExistingOrWinnerLoser, FIRST_PLAYOFF_ID, LAST_GROUP_ID } from '../core/bracket.js';
+import { getChannelId } from '../utils/command.js';
+import {
+  calculatePlayerPoints,
+  resolveCurses,
+  getWinner,
+  resolveMatchPicksWithStored,
+  computeDeltas,
+} from '../core/scoring.js';
+import { MAX_GROUP_STAGE_ID } from '../core/tournament/football/constants.js';
+import { findUnresolvedGroupTies } from '../core/standings.js';
+import { findGroupKey, computeGroupTeamUpdates } from '../core/tournament/football/group-standings.js';
 import { checkAndAwardBadges } from '../features/badges.js';
 import { pickLine } from '../features/flavor.js';
 import { getMatchDay, getMatchVotes } from '../utils/helper.js';
 import { buildTieBreakerComponents, largeTieNote } from './tie-breaker.js';
 import logger from '../utils/logger.js';
 
-export { CURSE_PTS };
-
-const KNOCKOUT_ROUNDS = [
-  { name: 'Vòng 32', prerequisite: { min: 1, max: LAST_GROUP_ID }, targets: { min: 73, max: 88 } },
-  { name: 'Vòng 16', prerequisite: { min: 73, max: 88 }, targets: { min: 89, max: 96 } },
-  { name: 'Tứ kết', prerequisite: { min: 89, max: 96 }, targets: { min: 97, max: 100 } },
-  { name: 'Bán kết', prerequisite: { min: 97, max: 100 }, targets: { min: 101, max: 102 } },
-  { name: 'Tranh 3 & Chung kết', prerequisite: { min: 101, max: 102 }, targets: { min: 103, max: 104 } },
-];
+export { CURSE_PTS } from '../core/scoring.js';
+export { resolveAndAnnounceKnockouts } from '../core/tournament/football/knockout.js';
 
 const calculationLock = new Set();
 let calculationQueue = Promise.resolve();
 const RESULT_REMINDER_AFTER_MS = 3 * 60 * 60 * 1000;
 
+const groupLock = new Set();
+let groupUpdateQueue = Promise.resolve();
+
+export function _clearGroupLockForTesting() {
+  groupLock.clear();
+  groupUpdateQueue = Promise.resolve();
+}
+
 /**
  * @param {Match[]} matches
  * @param {Client|null} client
- * @returns {Promise<Record<number, Record<string, import('../core/scoring.js').PlayerDelta>>>}
+ * @returns {Promise<Record<number, Record<string, import('../core/prediction-scoring.js').PlayerDelta>>>}
  */
 export async function calculateMatches(matches, client) {
   const previous = calculationQueue;
@@ -174,256 +182,6 @@ async function announceBadges(client, newBadges) {
   }
 }
 
-const MAX_GROUP_STAGE_ID = 72;
-const groupLock = new Set();
-let groupUpdateQueue = Promise.resolve();
-
-export function _clearGroupLockForTesting() {
-  groupLock.clear();
-  groupUpdateQueue = Promise.resolve();
-}
-
-/**
- * @param {Match} match
- * @param {Client|null} [client]
- * @returns {Promise<void>}
- */
-export async function updateGroupStandings(match, client = null) {
-  const previous = groupUpdateQueue;
-  let releaseQueue;
-  groupUpdateQueue = new Promise((resolve) => {
-    releaseQueue = resolve;
-  });
-
-  await previous.catch(() => {});
-  try {
-    return await updateGroupStandingsOnce(match, client);
-  } finally {
-    releaseQueue();
-  }
-}
-
-async function updateGroupStandingsOnce(match, client = null) {
-  if (match.id > MAX_GROUP_STAGE_ID) return;
-  if (!match.hasResult || match.result == null) return;
-  if (match.groupUpdated) return;
-  if (groupLock.has(match.id)) return;
-  groupLock.add(match.id);
-
-  try {
-    const freshMatches = await readTournamentData('matches');
-    const freshMatch = freshMatches?.[match.id - 1];
-    if (freshMatch?.groupUpdated) return;
-
-    const groups = await readGroups();
-    if (!groups) return;
-
-    let groupKey = null;
-    for (const [key, teams] of Object.entries(groups)) {
-      if (match.home in teams && match.away in teams) {
-        groupKey = key;
-        break;
-      }
-    }
-
-    if (!groupKey) {
-      logger.warn(`Could not find group for match ${match.id}: ${match.home} vs ${match.away}`);
-      return;
-    }
-
-    const homeGoals = match.result.home;
-    const awayGoals = match.result.away;
-    const homeTeam = groups[groupKey][match.home];
-    const awayTeam = groups[groupKey][match.away];
-
-    const homeWon = homeGoals > awayGoals ? 1 : 0;
-    const awayWon = awayGoals > homeGoals ? 1 : 0;
-    const drawn = homeGoals === awayGoals ? 1 : 0;
-
-    const updatedHome = {
-      played: homeTeam.played + 1,
-      won: homeTeam.won + homeWon,
-      drawn: homeTeam.drawn + drawn,
-      lost: homeTeam.lost + awayWon,
-      for: homeTeam.for + homeGoals,
-      against: homeTeam.against + awayGoals,
-      goalDifference: homeTeam.goalDifference + homeGoals - awayGoals,
-      points: homeTeam.points + (homeWon ? 3 : drawn ? 1 : 0),
-    };
-
-    const updatedAway = {
-      played: awayTeam.played + 1,
-      won: awayTeam.won + awayWon,
-      drawn: awayTeam.drawn + drawn,
-      lost: awayTeam.lost + homeWon,
-      for: awayTeam.for + awayGoals,
-      against: awayTeam.against + homeGoals,
-      goalDifference: awayTeam.goalDifference + awayGoals - homeGoals,
-      points: awayTeam.points + (awayWon ? 3 : drawn ? 1 : 0),
-    };
-
-    const updatedGroup = {
-      ...groups[groupKey],
-      [match.home]: updatedHome,
-      [match.away]: updatedAway,
-    };
-    const alerted = await alertUnresolvedGroupTies(client, groupKey, updatedGroup);
-
-    await finalizeGroupStandingsUpdate(
-      groupKey,
-      { [match.home]: updatedHome, [match.away]: updatedAway },
-      match.id - 1,
-      { groupUpdated: true, ...(alerted && { tieBreakerAlerted: true }) },
-    );
-    logger.info(`Updated group ${groupKey.toUpperCase()} standings for match ${match.id}`);
-  } finally {
-    groupLock.delete(match.id);
-  }
-}
-
-/**
- * @param {Client} client
- * @param {Match[]} allMatches
- * @returns {Promise<void>}
- */
-export async function resolveAndAnnounceKnockouts(client, allMatches) {
-  for (const round of KNOCKOUT_ROUNDS) {
-    try {
-      await resolveAndAnnounceRound(client, allMatches, round);
-    } catch (err) {
-      logger.error(`Failed to announce ${round.name}:`, err);
-    }
-  }
-}
-
-async function resolveAndAnnounceRound(client, allMatches, round) {
-  const prereqs = allMatches.filter((m) => m.id >= round.prerequisite.min && m.id <= round.prerequisite.max);
-  if (prereqs.length === 0) return;
-  if (!prereqs.every((m) => m.isCalculated)) return;
-
-  const targets = allMatches.filter((m) => m.id >= round.targets.min && m.id <= round.targets.max);
-  const allResolved = targets.every((m) => !isBracketCode(m.home) && !isBracketCode(m.away));
-  if (allResolved && targets.every((m) => m.bracketAnnounced)) return;
-
-  const isR32 = round.targets.min === FIRST_PLAYOFF_ID;
-  let resolvedPairs;
-
-  if (allResolved) {
-    resolvedPairs = targets.map((m) => ({
-      id: m.id,
-      home: { team: m.home, label: m.home },
-      away: { team: m.away, label: m.away },
-    }));
-  } else if (isR32) {
-    const groups = await readGroups();
-    if (!groups) return;
-    const blockingTies = findR32BlockingTies(groups);
-    if (blockingTies.length > 0) {
-      await alertR32BlockingTies(client, groups, blockingTies);
-      logger.warn(`Cannot resolve ${round.name}: ${blockingTies.length} unresolved tie(s) need manual order`);
-      return;
-    }
-    const standings = getGroupStandings(groups);
-    resolvedPairs = buildBracket(allMatches, standings);
-  } else {
-    resolvedPairs = targets.map((m) => {
-      const home = resolveExistingOrWinnerLoser(m.home, allMatches);
-      const away = resolveExistingOrWinnerLoser(m.away, allMatches);
-      return { id: m.id, home: { team: home, label: m.home }, away: { team: away, label: m.away } };
-    });
-  }
-
-  const unresolved = resolvedPairs.filter((p) => !p.home.team || !p.away.team);
-  if (unresolved.length > 0) {
-    for (const p of unresolved) {
-      logger.warn(`Cannot resolve match #${p.id} for ${round.name} — aborting round announcement`);
-    }
-    return;
-  }
-
-  for (const p of resolvedPairs) {
-    const match = targets.find((m) => m.id === p.id);
-    if (match.home !== p.home.team || match.away !== p.away.team) {
-      await updateMatch(p.id - 1, { home: p.home.team, away: p.away.team });
-    }
-  }
-  logger.info(`Resolved ${round.name} bracket codes (matches ${round.targets.min}-${round.targets.max})`);
-
-  const tournamentName = await getTournamentName();
-  const channelId = await getChannelId();
-  const channel = await client.channels.fetch(channelId);
-
-  const bracketLines = resolvedPairs.map((p) => {
-    const home = p.home.team.toUpperCase();
-    const away = p.away.team.toUpperCase();
-    const m = allMatches.find((x) => x.id === p.id);
-    const kickoff = new Date(m.date);
-    const timeStr = kickoff.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
-    const mid = `#${p.id}  ${timeStr}`;
-    return [
-      `┌ ${home}`,
-      `│ ${mid}`,
-      `└ ${away}`,
-    ].join('\n');
-  });
-
-  const embeds = [];
-
-  embeds.push(new EmbedBuilder()
-    .setTitle(`🏆  ${tournamentName} — ${round.name}`)
-    .setDescription(`**${resolvedPairs.length} cặp đấu** đã được xác định.`)
-    .setColor(0xFFD700)
-    .setTimestamp());
-
-  const chunkSize = 8;
-  for (let i = 0; i < bracketLines.length; i += chunkSize) {
-    const chunk = bracketLines.slice(i, i + chunkSize);
-    embeds.push(new EmbedBuilder()
-      .setDescription('```\n' + chunk.join('\n\n') + '\n```')
-      .setColor(0x5865F2));
-  }
-
-  if (isR32) {
-    const groups = await readGroups();
-    const standings = getGroupStandings(groups);
-    const thirdPlace = getThirdPlaceRanking(standings);
-    const qualified = thirdPlace.slice(0, 8);
-
-    if (qualified.length > 0) {
-      const thirdLines = qualified.map((t, i) => {
-        const rank = `\`${i + 1}.\``;
-        const gd = t.goalDifference >= 0 ? `+${t.goalDifference}` : `${t.goalDifference}`;
-        return `${rank} **${t.name.toUpperCase()}** (${t.group}) — ${t.points} pts, ${gd} GD`;
-      });
-
-      const eliminated = thirdPlace.slice(8);
-      const eliminatedLines = eliminated.map((t) => {
-        const gd = t.goalDifference >= 0 ? `+${t.goalDifference}` : `${t.goalDifference}`;
-        return `~~${t.name.toUpperCase()} (${t.group}) — ${t.points} pts, ${gd} GD~~`;
-      });
-
-      embeds.push(new EmbedBuilder()
-        .setTitle('📋  Đội xếp thứ 3 tốt nhất')
-        .setDescription(
-          thirdLines.join('\n') +
-          (eliminatedLines.length > 0 ? '\n\n' + eliminatedLines.join('\n') : ''),
-        )
-        .setColor(0x57F287));
-    }
-  }
-
-  for (let i = 0; i < embeds.length; i += 10) {
-    await channel.send({ embeds: embeds.slice(i, i + 10) });
-  }
-  for (const target of targets) {
-    if (!target.bracketAnnounced) {
-      await updateMatch(target.id - 1, { bracketAnnounced: true });
-    }
-  }
-
-  logger.info(`Announced ${round.name} bracket to channel`);
-}
-
 async function sendTieBreakerAlert(client, title, description, ties) {
   const devChannelId = process.env.DEV_CHANNEL_ID;
   if (!client || !devChannelId || ties.length === 0) return false;
@@ -468,54 +226,68 @@ async function alertUnresolvedGroupTies(client, groupKey, teams) {
   );
 }
 
-async function alertThirdPlaceCutoffTies(client, groups) {
-  const ties = findThirdPlaceCutoffTies(groups);
-  if (ties.length === 0) return false;
-
-  const lines = ties.map((tie) => {
-    const teamLines = tie.teams.map((team) => {
-      const gd = team.goalDifference >= 0 ? `+${team.goalDifference}` : `${team.goalDifference}`;
-      return `• **${team.name.toUpperCase()}** (${team.group}) — ${team.points} pts, ${gd} GD, ${team.for} GF`;
-    });
-    return `**Best 3rd-place positions ${tie.positions}**\n${teamLines.join('\n')}`;
+/**
+ * @param {Match} match
+ * @param {Client|null} [client]
+ * @returns {Promise<void>}
+ */
+export async function updateGroupStandings(match, client = null) {
+  const previous = groupUpdateQueue;
+  let releaseQueue;
+  groupUpdateQueue = new Promise((resolve) => {
+    releaseQueue = resolve;
   });
 
-  return sendTieBreakerAlert(
-    client,
-    '⚖️  Manual 3rd-place order needed',
-    'The best-third-place ranking is tied across the qualification cutoff.\n' +
-      'Please choose the final order so the Round of 32 Annex C groups can be resolved.\n\n' +
-      lines.join('\n\n') +
-      largeTieNote(ties),
-    ties,
-  );
+  await previous.catch(() => {});
+  try {
+    return await updateGroupStandingsOnce(match, client);
+  } finally {
+    releaseQueue();
+  }
 }
 
-async function alertBlockingGroupTies(client, ties) {
-  const groupTies = ties.filter((tie) => tie.kind === 'group');
-  if (groupTies.length === 0) return false;
+async function updateGroupStandingsOnce(match, client = null) {
+  if (match.id > MAX_GROUP_STAGE_ID) return;
+  if (!match.hasResult || match.result == null) return;
+  if (match.groupUpdated) return;
+  if (groupLock.has(match.id)) return;
+  groupLock.add(match.id);
 
-  const lines = groupTies.map((tie) => {
-    const teamLines = tie.teams.map((team) => {
-      const gd = team.goalDifference >= 0 ? `+${team.goalDifference}` : `${team.goalDifference}`;
-      return `• **${team.name.toUpperCase()}** — ${team.points} pts, ${gd} GD, ${team.for} GF`;
-    });
-    return `**Group ${tie.group}, positions ${tie.positions}**\n${teamLines.join('\n')}`;
-  });
+  try {
+    const freshMatches = await readTournamentData('matches');
+    const freshMatch = freshMatches?.[match.id - 1];
+    if (freshMatch?.groupUpdated) return;
 
-  return sendTieBreakerAlert(
-    client,
-    '⚖️  Manual group order still needed',
-    'Round of 32 resolution is blocked by unresolved group ranking ties.\n\n' +
-      lines.join('\n\n') +
-      largeTieNote(groupTies),
-    groupTies,
-  );
-}
+    const groups = await readGroups();
+    if (!groups) return;
 
-async function alertR32BlockingTies(client, groups, blockingTies) {
-  await alertBlockingGroupTies(client, blockingTies);
-  await alertThirdPlaceCutoffTies(client, groups);
+    const groupKey = findGroupKey(groups, match);
+    if (!groupKey) {
+      logger.warn(`Could not find group for match ${match.id}: ${match.home} vs ${match.away}`);
+      return;
+    }
+
+    const homeTeam = groups[groupKey][match.home];
+    const awayTeam = groups[groupKey][match.away];
+    const { home: updatedHome, away: updatedAway } = computeGroupTeamUpdates(homeTeam, awayTeam, match.result);
+
+    const updatedGroup = {
+      ...groups[groupKey],
+      [match.home]: updatedHome,
+      [match.away]: updatedAway,
+    };
+    const alerted = await alertUnresolvedGroupTies(client, groupKey, updatedGroup);
+
+    await finalizeGroupStandingsUpdate(
+      groupKey,
+      { [match.home]: updatedHome, [match.away]: updatedAway },
+      match.id - 1,
+      { groupUpdated: true, ...(alerted && { tieBreakerAlerted: true }) },
+    );
+    logger.info(`Updated group ${groupKey.toUpperCase()} standings for match ${match.id}`);
+  } finally {
+    groupLock.delete(match.id);
+  }
 }
 
 const ORPHAN_THRESHOLD_MS = 6 * 60 * 60 * 1000;
@@ -599,7 +371,9 @@ async function checkMatchdayMVP(client, allMatches, justCalculated) {
           ? { ...Object.fromEntries(Object.entries(matchVotes).map(([k, v]) => [k, { vote: v.vote }])) }
           : null;
 
-        const { picks, playerStakes } = resolveMatchPicksWithStored(playerIds, effectiveVotes, match, wagers, storedRandomPicks);
+        const { picks, playerStakes } = resolveMatchPicksWithStored(
+          playerIds, effectiveVotes, match, wagers, storedRandomPicks,
+        );
         const validPicks = Object.fromEntries(Object.entries(picks).filter(([, v]) => v !== null));
         const deltas = computeDeltas(validPicks, playerStakes, winner);
 

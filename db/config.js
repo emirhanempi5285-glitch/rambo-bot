@@ -2,6 +2,7 @@ import { cachedRead } from './_client.js';
 
 /**
  * @typedef {{
+ *   type?: string,
  *   name: string,
  *   shortName: string,
  *   channelId: string,
