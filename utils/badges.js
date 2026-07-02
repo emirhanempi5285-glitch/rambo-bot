@@ -130,7 +130,7 @@ export const SINGLE_BADGES_DEFS = [
 ];
 
 export const MILESTONE_TYPES = Object.keys(MILESTONE_BADGES)
-const MILESTONE_BADGE_DEFS = Object.entries(MILESTONE_BADGES).flatMap(([type, ranks]) => Object.entries(ranks).flatMap(([rank, badge]) => ({ ...badge, type, rank })));
+const MILESTONE_BADGE_DEFS = Object.entries(MILESTONE_BADGES).flatMap(([type, ranks]) => Object.entries(ranks).flatMap(([r, badge]) => ({ ...badge, type, rank: +r })));
 export const BADGE_DEFS = [...MILESTONE_BADGE_DEFS, ...SINGLE_BADGES_DEFS];
 export const BADGE_MAP = Object.fromEntries(BADGE_DEFS.map((b) => [b.id, b]));
 
