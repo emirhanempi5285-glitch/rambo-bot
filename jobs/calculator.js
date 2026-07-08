@@ -18,6 +18,7 @@ import {
   getWinner,
   resolveMatchPicksWithStored,
   computeDeltas,
+  CURSE_PTS,
 } from '../core/scoring.js';
 import { MAX_GROUP_STAGE_ID } from '../core/tournament/football/constants.js';
 import { findUnresolvedGroupTies } from '../core/standings.js';
@@ -28,7 +29,7 @@ import { getMatchDay, getMatchVotes } from '../utils/helper.js';
 import { buildTieBreakerComponents, largeTieNote } from './tie-breaker.js';
 import logger from '../utils/logger.js';
 
-export { CURSE_PTS } from '../core/scoring.js';
+export { CURSE_PTS };
 export { resolveAndAnnounceKnockouts } from '../core/tournament/football/knockout.js';
 
 const calculationLock = new Set();

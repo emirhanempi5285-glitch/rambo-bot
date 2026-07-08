@@ -206,7 +206,7 @@ async function resolveAndAnnounceRound(client, allMatches, round) {
 
   if (isR32) {
     const groups = await readGroups();
-    const standings = getGroupStandings(groups);
+    const standings = getGroupStandings(groups || {});
     const thirdPlace = getThirdPlaceRanking(standings);
     const qualified = thirdPlace.slice(0, 8);
 

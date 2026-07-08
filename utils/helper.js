@@ -49,7 +49,7 @@ export function getMatchDay(dateStr) {
 
 /**
  * @param {Votes} votes
- * @param {number} matchIndex
+ * @param {string} matchIndex
  * @param {string} messageId
  * @param {string} userId
  * @returns {string|null}
@@ -61,7 +61,7 @@ export function getMatchVote(votes, matchIndex, messageId, userId) {
 
 /**
  * @param {Votes} votes
- * @param {number} matchIndex
+ * @param {string} matchIndex
  * @param {string} messageId
  * @returns {Record<string, import('../db/votes.js').VoteEntry>|null}
  */
