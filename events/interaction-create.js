@@ -37,6 +37,10 @@ async function handleTieBreakerSelect(interaction) {
   const tieStart = parseInt(isThirdPlaceTie ? groupKeyOrTieStart : tieStartStr, 10);
   const order = interaction.values[0].split(',').map((v) => parseInt(v, 10));
   const groups = await readGroups();
+  if (!groups) {
+    await interaction.editReply('❌ Không tìm thấy dữ liệu bảng đấu.');
+    return;
+  }
   const teams = groupKey ? groups?.[groupKey] : null;
 
   if (!isThirdPlaceTie && !teams) {

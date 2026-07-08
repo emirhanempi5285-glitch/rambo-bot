@@ -1,4 +1,4 @@
-/** @import { GroupTeam } from '../db/groups.js' */
+/** @import { GroupTeam } from '../../../db/groups.js' */
 
 /**
  * @param {GroupTeam & { name: string }} a
