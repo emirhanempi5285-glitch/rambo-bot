@@ -1,9 +1,11 @@
 import { Events } from 'discord.js';
-import { pickLine } from '../utils/flavor.js';
+/** @import { Message } from 'discord.js' */
+import { pickLine } from '../features/flavor.js';
 
 const REPLY_CHANCE = 0.5;
 
 export const name = Events.MessageCreate;
+/** @param {Message} message */
 export async function execute(message) {
   if (message.author.bot) return;
 

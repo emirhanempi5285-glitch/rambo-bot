@@ -1,7 +1,7 @@
 import { SlashCommandBuilder, EmbedBuilder, MessageFlags } from 'discord.js';
-import { readUserWagers, removePlayerWager } from '../utils/firebase.js';
+import { readUserWagers, removePlayerWager } from '../db/wagers.js';
 import { requirePlayer, requireMatches, findActiveEntry, withErrorHandler } from '../utils/command.js';
-import { pickLine } from '../utils/flavor.js';
+import { pickLine } from '../features/flavor.js';
 
 export const data = new SlashCommandBuilder()
   .setName('undo-double-down')

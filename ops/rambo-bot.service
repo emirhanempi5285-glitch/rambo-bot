@@ -1,0 +1,18 @@
+[Unit]
+Description=Rambo Discord bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=rambo-bot
+Group=rambo-bot
+WorkingDirectory=/opt/rambo-bot
+ExecStart=/opt/rambo-bot/ops/start.sh
+Restart=on-failure
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

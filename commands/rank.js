@@ -1,6 +1,7 @@
 import { SlashCommandBuilder, EmbedBuilder, MessageFlags } from 'discord.js';
-import { readPlayers, readAllBadges } from '../utils/firebase.js';
-import { formatBadges } from '../utils/badges.js';
+import { readAllBadges } from '../db/badges.js';
+import { readPlayers } from '../db/players.js';
+import { formatBadges } from '../features/badges.js';
 import { VND_FORMATTER } from '../utils/helper.js';
 import { withErrorHandler, getTournamentName } from '../utils/command.js';
 

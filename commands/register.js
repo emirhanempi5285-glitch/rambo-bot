@@ -1,5 +1,5 @@
 import { SlashCommandBuilder, EmbedBuilder, MessageFlags } from 'discord.js';
-import { registerPlayer } from '../utils/firebase.js';
+import { registerPlayer } from '../db/players.js';
 import { withErrorHandler } from '../utils/command.js';
 
 export const data = new SlashCommandBuilder()

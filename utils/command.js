@@ -1,8 +1,17 @@
 import { EmbedBuilder, MessageFlags } from 'discord.js';
-import { readPlayers, readTournamentData, readTournamentConfig } from './firebase.js';
+import { readTournamentConfig } from '../db/config.js';
+import { readTournamentData } from '../db/matches.js';
+import { readPlayers } from '../db/players.js';
 import logger from './logger.js';
 import { findNextMatch } from './helper.js';
+/** @import { ChatInputCommandInteraction, Client } from 'discord.js' */
+/** @import { Match } from '../db/matches.js' */
+/** @import { Players } from '../db/players.js' */
 
+/**
+ * @param {(interaction: ChatInputCommandInteraction) => Promise<void>} fn
+ * @returns {(interaction: ChatInputCommandInteraction) => Promise<void>}
+ */
 export function withErrorHandler(fn) {
   return async (interaction) => {
     try {
@@ -19,6 +28,11 @@ export function withErrorHandler(fn) {
   };
 }
 
+/**
+ * @param {ChatInputCommandInteraction} interaction
+ * @param {string} userId
+ * @returns {Promise<Players|null>}
+ */
 export async function requirePlayer(interaction, userId) {
   const players = await readPlayers();
   if (!players || !players[userId]) {
@@ -32,6 +46,10 @@ export async function requirePlayer(interaction, userId) {
   return players;
 }
 
+/**
+ * @param {ChatInputCommandInteraction} interaction
+ * @returns {Promise<Match[]|null>}
+ */
 export async function requireMatches(interaction) {
   const allMatches = await readTournamentData('matches');
   if (!allMatches) {
@@ -41,16 +59,27 @@ export async function requireMatches(interaction) {
   return allMatches;
 }
 
+/**
+ * @returns {Promise<string>}
+ */
 export async function getChannelId() {
   const config = await readTournamentConfig();
   return config?.channelId || process.env.FOOTBALL_CHANNEL_ID;
 }
 
+/**
+ * @returns {Promise<string>}
+ */
 export async function getTournamentName() {
   const config = await readTournamentConfig();
   return config?.name || 'Tournament';
 }
 
+/**
+ * @param {Match[]} allMatches
+ * @param {number|undefined} requestedMatchId
+ * @returns {Match|null}
+ */
 export function resolveMatchSelection(allMatches, requestedMatchId) {
   const matches = Array.isArray(allMatches) ? allMatches : [];
 
@@ -69,6 +98,13 @@ export function resolveMatchSelection(allMatches, requestedMatchId) {
   return findNextMatch(matches);
 }
 
+/**
+ * @template T
+ * @param {Record<string, T>} entries
+ * @param {Match[]} allMatches
+ * @param {(entry: T) => boolean} filterFn
+ * @returns {{ matchId: number, match: Match, entry: T }|null}
+ */
 export function findActiveEntry(entries, allMatches, filterFn) {
   const now = Date.now();
   for (const [matchId, entry] of Object.entries(entries)) {

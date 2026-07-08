@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "start": "node index.js",
-    "deploy:commands": "node --env-file=.env deploy-commands.js",
+    "deploy:commands": "node --env-file=.env ops/deploy-commands.js",
     "dev": "node --env-file=.env index.js",
     "test": "node --experimental-vm-modules node_modules/.bin/jest",
     "test:coverage": "node --experimental-vm-modules node_modules/.bin/jest --coverage"
@@ -15,13 +15,19 @@
     "testEnvironment": "node",
     "transform": {},
     "testMatch": [
-      "**/utils/*.test.js"
+      "**/tests/*.test.js"
     ],
     "coverageProvider": "v8",
     "collectCoverageFrom": [
       "utils/*.js",
       "!utils/*.test.js",
-      "!utils/firebase.js"
+      "!utils/firebase.js",
+      "core/*.js",
+      "core/tournament/**/*.js",
+      "features/*.js",
+      "db/*.js",
+      "!db/_client.js",
+      "jobs/*.js"
     ],
     "coverageThreshold": {
       "global": {
@@ -31,7 +37,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://codeberg.org/khoan/rambo-bot.git"
+    "url": "git+https://github.com/vler-island/rambo-bot.git"
   },
   "keywords": [
     "discord-bot"
@@ -39,9 +45,9 @@
   "author": "Khoa Nguyen",
   "license": "MIT",
   "bugs": {
-    "url": "https://codeberg.org/khoan/rambo-bot/issues"
+    "url": "https://github.com/vler-island/rambo-bot/issues"
   },
-  "homepage": "https://codeberg.org/khoan/rambo-bot",
+  "homepage": "https://github.com/vler-island/rambo-bot",
   "dependencies": {
     "cron": "^4.3.3",
     "discord.js": "^14.22.1",

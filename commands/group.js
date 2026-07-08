@@ -1,5 +1,5 @@
 import { SlashCommandBuilder, EmbedBuilder, MessageFlags } from 'discord.js';
-import { readTournamentData } from '../utils/firebase.js';
+import { readTournamentData } from '../db/matches.js';
 import { withErrorHandler, getTournamentName } from '../utils/command.js';
 
 function manualRank(team) {

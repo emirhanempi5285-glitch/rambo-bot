@@ -1,5 +1,5 @@
 import { SlashCommandBuilder, EmbedBuilder, MessageFlags } from 'discord.js';
-import { readTournamentConfig } from '../utils/firebase.js';
+import { readTournamentConfig } from '../db/config.js';
 import { withErrorHandler } from '../utils/command.js';
 
 export const data = new SlashCommandBuilder()

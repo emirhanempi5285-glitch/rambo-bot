@@ -1,8 +1,21 @@
 import logger from './logger.js';
 import { EmbedBuilder } from 'discord.js';
-import { readMatchVotes, readTournamentConfig } from './firebase.js';
+import { readTournamentConfig } from '../db/config.js';
+import { readMatchVotes } from '../db/votes.js';
 import { CronJob } from 'cron';
+/** @import { Client, Embed } from 'discord.js' */
+/** @import { Match } from '../db/matches.js' */
+/** @import { Votes } from '../db/votes.js' */
 
+/**
+ * Serialized snapshot of a guild member, cached in `client.cachedUsers`.
+ * @typedef {{ id: string, username: string, globalName: string|null, nickname: string|null, avatarURL: string }} DiscordUser
+ */
+
+/**
+ * @param {Match} match
+ * @returns {string|null}
+ */
 export function getWinner(match) {
   if (!match.result) return null;
   if (match.result.home > match.result.away) return match.home;
@@ -10,6 +23,11 @@ export function getWinner(match) {
   return 'draw';
 }
 
+/**
+ * @template T
+ * @param {T[]} arr
+ * @returns {T}
+ */
 export function pick(arr) {
   return arr[Math.floor(Math.random() * arr.length)];
 }
@@ -21,20 +39,41 @@ export const VND_FORMATTER = new Intl.NumberFormat('vi-VN', {
 
 const VN_TZ = 'Asia/Ho_Chi_Minh';
 
+/**
+ * @param {string} dateStr
+ * @returns {string} YYYY-MM-DD in Asia/Ho_Chi_Minh timezone
+ */
 export function getMatchDay(dateStr) {
   return new Date(dateStr).toLocaleDateString('sv-SE', { timeZone: VN_TZ });
 }
 
+/**
+ * @param {Votes} votes
+ * @param {string} matchIndex
+ * @param {string} messageId
+ * @param {string} userId
+ * @returns {string|null}
+ */
 export function getMatchVote(votes, matchIndex, messageId, userId) {
   if (!votes || !(matchIndex in votes) || !messageId || !(messageId in votes[matchIndex])) return null;
   return votes[matchIndex][messageId]?.[userId]?.vote ?? null;
 }
 
+/**
+ * @param {Votes} votes
+ * @param {string} matchIndex
+ * @param {string} messageId
+ * @returns {Record<string, import('../db/votes.js').VoteEntry>|null}
+ */
 export function getMatchVotes(votes, matchIndex, messageId) {
   if (!votes || !(matchIndex in votes) || !messageId || !(messageId in votes[matchIndex])) return null;
   return votes[matchIndex][messageId] || null;
 }
 
+/**
+ * @param {Match[]} allMatches
+ * @returns {Match|null}
+ */
 export function findNextMatch(allMatches) {
   const now = Date.now();
   return allMatches
@@ -44,6 +83,12 @@ export function findNextMatch(allMatches) {
 
 const VOTE_SEPARATOR = '\n\n📊 ';
 
+/**
+ * @param {Embed} existingEmbed
+ * @param {Match} match
+ * @param {Record<string, import('../db/votes.js').VoteEntry>|null} votes
+ * @returns {import('discord.js').EmbedBuilder}
+ */
 export function buildPollEmbedUpdate(existingEmbed, match, votes) {
   const voteCount = votes ? Object.keys(votes).length : 0;
 
@@ -69,6 +114,11 @@ export function buildPollEmbedUpdate(existingEmbed, match, votes) {
   return updatedEmbed;
 }
 
+/**
+ * @param {Client} client
+ * @param {Match} match
+ * @returns {Promise<void>}
+ */
 export async function updatePollEmbed(client, match) {
   const config = await readTournamentConfig();
   const channelId = config?.channelId || process.env.FOOTBALL_CHANNEL_ID;
@@ -80,6 +130,10 @@ export async function updatePollEmbed(client, match) {
   await pollMessage.edit({ embeds: [updatedEmbed] });
 }
 
+/**
+ * @param {Client} client
+ * @returns {import('cron').CronJob}
+ */
 export function syncDiscordUsersJob(client) {
   return CronJob.from({
     cronTime: '0 0 2 * * *',
@@ -91,6 +145,10 @@ export function syncDiscordUsersJob(client) {
   });
 }
 
+/**
+ * @param {Client} client
+ * @returns {Promise<Record<string, DiscordUser>>}
+ */
 export async function fetchDiscordUsers(client) {
   try {
     const guild = await client.guilds.fetch(process.env.GUILD_ID);

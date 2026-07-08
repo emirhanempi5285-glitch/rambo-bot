@@ -1,8 +1,8 @@
 import { SlashCommandBuilder, EmbedBuilder, MessageFlags } from 'discord.js';
-import { readUserWagers, setPlayerWager } from '../utils/firebase.js';
+import { readUserWagers, setPlayerWager } from '../db/wagers.js';
 import { requirePlayer, requireMatches, resolveMatchSelection, withErrorHandler } from '../utils/command.js';
-import { pickLine } from '../utils/flavor.js';
-import { getMatchStake } from '../utils/football.js';
+import { pickLine } from '../features/flavor.js';
+import { getMatchStake } from '../core/scoring.js';
 import { findNextMatch, getMatchDay } from '../utils/helper.js';
 
 export const data = new SlashCommandBuilder()

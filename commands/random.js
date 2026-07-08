@@ -1,8 +1,10 @@
 import { SlashCommandBuilder, EmbedBuilder, MessageFlags, ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
-import { readUserWagers, setPlayerWager, readMatchVotes, removeMatchVote, readTournamentData } from '../utils/firebase.js';
+import { readTournamentData } from '../db/matches.js';
+import { readMatchVotes, removeMatchVote } from '../db/votes.js';
+import { readUserWagers, setPlayerWager } from '../db/wagers.js';
 import { findNextMatch, updatePollEmbed } from '../utils/helper.js';
 import { withErrorHandler, requirePlayer, requireMatches } from '../utils/command.js';
-import { pickLine } from '../utils/flavor.js';
+import { pickLine } from '../features/flavor.js';
 
 export const data = new SlashCommandBuilder()
   .setName('random')
