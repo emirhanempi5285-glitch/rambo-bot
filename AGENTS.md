@@ -55,6 +55,19 @@ Keep that in mind when making design decisions:
   commands/data, any trade-offs) and get explicit confirmation from the user before implementing.
   Don't jump straight to code for anything beyond a trivial fix.
 
+## Documentation
+
+- Keep `AGENTS.md` and `README.md` up to date as part of development, not as an afterthought. If a
+  change adds/removes a directory, convention, env var, deploy step, or workflow rule described here,
+  update the relevant doc in the same change.
+- `README.md` is for the dev team's setup/operations reference: local dev, env vars, deploy flow, VM
+  setup, CI config, tournament/flavor data upload. Keep it short and concise — only what's necessary
+  to run, deploy, and operate the bot. Don't add architecture explanations, conventions, or AI-agent
+  guidance there — that belongs in `AGENTS.md`.
+- `AGENTS.md` is for AI-agent-facing context: architecture, conventions, philosophy, workflow rules.
+  Don't duplicate README content here beyond what's needed for the agent to orient itself (link/refer
+  to README instead of copying).
+
 ## Feature design principles
 
 New features (commands, jobs, game mechanics) should be judged against these:
